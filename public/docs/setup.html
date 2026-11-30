@@ -19,8 +19,13 @@ axercise</code></pre>
 <p>ระหว่างที่ฟีเจอร์นี้อยู่บน branch ทดสอบ ให้ใช้ <code>git switch test</code> หลังเข้าโฟลเดอร์และก่อนติดตั้ง เว็บเปิดที่ <a href="http://127.0.0.1:3210/">127.0.0.1:3210</a> ถ้า Windows ไม่พบคำสั่ง axercise ให้ใช้ <code>npm run axercise</code> จากโฟลเดอร์โปรเจกต์</p>
 <h2>2. เชื่อม Hermes และบัญชี AI</h2>
 <ol><li>หน้าตั้งค่าจะค้นหา Hermes ในเครื่อง ถ้าติดตั้งไว้ที่อื่นให้ใส่ตำแหน่งโฟลเดอร์ hermes-agent เลือกสิทธิ์ในการรันคำสั่ง แล้วกด <b>ตรวจหาและเชื่อม Hermes</b></li>
-<li>กด <b>เชื่อม AI</b> แล้วเลือกหนึ่งวิธี<ul><li><b>ChatGPT</b> กด “เข้าสู่ระบบผ่าน Hermes” ในหน้าต่างที่เปิดให้เลือก ChatGPT or Codex Subscription และยืนยันในเบราว์เซอร์ ใช้บัญชีเดียวกันได้สำหรับทั้งสามโปรไฟล์ ระหว่างล็อกอิน Workspace จะหยุดชั่วคราวและเปิดอีกครั้งเมื่อเสร็จ ถ้าปิดหน้าต่างกลางคัน ให้รัน <code>axercise login</code> แล้ว <code>axercise</code></li>
-<li><b>OpenRouter</b> เลือก OpenRouter ใส่ API key และชื่อโมเดลที่บัญชีใช้ได้ เช่น <code>openrouter/free</code> แล้วกดบันทึก</li></ul></li></ol>
+<li>กด <b>เชื่อม AI</b> แล้วเลือกผู้ให้บริการ<ul>
+<li><b>API Key</b> รองรับ Gemini, Claude, Grok, Qwen, OpenRouter, OpenAI และ DeepSeek เลือกค่าย วาง Key กด <b>บันทึก Key</b> แล้วเลือกโมเดลและกด <b>ใช้เป็นค่าเริ่มต้น</b> มีช่องค้นหาและตัวเลือกระบุ Model ID เอง Qwen ต้องเลือกภูมิภาคให้ตรง Key</li>
+<li><b>ChatGPT / Codex</b> กด <b>เข้าสู่ระบบผ่าน Hermes</b> แล้วยืนยันแต่ละ Agent ในหน้าต่างที่เปิดขึ้น ระหว่างล็อกอิน Workspace จะหยุดชั่วคราวและเปิดใหม่เมื่อเสร็จ ถ้าปิดกลางคันให้ใช้ <code>axercise login --provider openai-codex</code> แล้วเปิด <code>axercise</code></li>
+<li><b>OpenRouter</b> เลือกใส่ Key เอง หรือกด <b>เข้าสู่ระบบ OpenRouter</b> เพื่ออนุมัติการออก Key ใน pop-up</li>
+<li><b>Custom / OpenAI-compatible</b> ใส่ Base URL ของ API เช่น <code>http://127.0.0.1:1234/v1</code> และ Key ถ้าบริการนั้นต้องใช้</li>
+</ul></li></ol>
+<p>บันทึกหลายค่ายแล้วสลับใช้ใต้ช่องแชทได้ Key ใช้ร่วมกันทั้งสาม Agent โดย Session และความจำยังแยกตามโปรไฟล์ การโหลดรายชื่อโมเดลไม่ได้ส่งข้อความเข้า AI บัญชีต้องมีสิทธิ์และโควตาสำหรับโมเดลที่เลือก ดู <a href="https://hermes-agent.nousresearch.com/docs/integrations/providers">วิธีเชื่อมและข้อกำหนดบัญชีของ Hermes</a> Gemini ใช้ AI Studio Key ส่วน Qwen OAuth แบบเดิมยุติแล้ว</p>
 <h2>3. เชื่อม Notion แล้วเข้าใช้งาน</h2>
 <ol><li>สร้าง <a href="https://www.notion.so/profile/integrations">Notion Internal Integration</a> ใน Workspace ของคุณ เปิดสิทธิ์อ่าน เพิ่ม และแก้ไขเนื้อหา</li>
 <li>สร้างหน้า Axercise ใน Notion เปิดเมนู ••• → Connections แล้วเพิ่ม Integration ให้กับหน้านั้น คัดลอกลิงก์หน้าด้วย Copy link</li>

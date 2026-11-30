@@ -21,7 +21,7 @@ export function healthFeed(): HealthFeed {
   const state = healthState(), bot = config().discord.find(item => item.agent === "secretary");
   return { settings: state.settings, services: HEALTH_IDS.flatMap(id => state.services[id] ? [state.services[id]!] : []), events: state.events.slice(-60).reverse(), checkedAt: state.lastFullCheckAt, stale: !state.lastFullCheckAt || state.lastFullCheckAt < Date.now() - 5 * 60000, checking: !!checking, discordConfigured: !!(bot?.token && bot.channelId), failedDeliveries: state.alerts.filter(alert => !alert.superseded && (alert.desktop.error || alert.discord.error)).length, repairing: Object.entries(state.repairGrace || {}).filter(([, until]) => until! > Date.now()).map(([agent]) => agent) };
 }
-function fingerprint() { const c = config(); return createHash("sha256").update(JSON.stringify([c.defaultProvider, c.defaultModel, c.gatewayKeys, c.openrouterKey, c.notion, c.google.clientId, c.google.clientSecret, c.google.refreshToken, c.google.calendarId, c.discord])).digest("hex"); }
+function fingerprint() { const c = config(); return createHash("sha256").update(JSON.stringify([c.defaultProvider, c.defaultModel, c.gatewayKeys, c.openrouterKey, c.aiProviders, c.notion, c.google.clientId, c.google.clientSecret, c.google.refreshToken, c.google.calendarId, c.discord])).digest("hex"); }
 export async function runHealthCheck(force = false, id?: HealthId, freshAfterRepair = false) {
   while (checking) { await checking; if (!freshAfterRepair) return; }
   const state = healthState();

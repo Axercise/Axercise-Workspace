@@ -375,3 +375,13 @@ Stack : NextJS , Hermes , GPT Model ในการใช้เชื่อม�
 - รับทราบหยุดเตือน เลื่อน 10 นาทีใช้ร่วมทุกช่องทาง เก็บสถานะหลัง restart โดยไม่เปลี่ยนสถานะงาน/การส่งการบ้านแทนผู้ใช้
 - ทำงานเบื้องหลังเมื่อปิดแท็บ แต่คอมต้องเปิดและ Axercise ต้องรันอยู่ การขึ้นแบนเนอร์ขึ้นกับสิทธิ์แจ้งเตือน/Do not disturb ของ Windows
 - การส่งจริงไป Discord และเรียก native Windows ผ่านแล้ว; การเห็นแบนเนอร์และกดปุ่มบน Windows/Reaction บัญชีจริงยังรอผู้ใช้ยืนยันตาม docs/VERIFICATION.md
+
+
+### Multi-provider AI — API Key และ Auth
+
+- เพิ่มการเชื่อม Gemini, Claude, Grok, Qwen/DashScope, OpenRouter, OpenAI API, DeepSeek และ Custom OpenAI-compatible API จากหน้า Settings → AI
+- บันทึกหลายค่าย โหลด/ค้นหารายชื่อโมเดลจาก API เลือกค่าเริ่มต้น หรือพิมพ์ Model ID และสลับค่ายเฉพาะการสนทนาได้
+- เชื่อม OpenRouter ผ่าน OAuth PKCE และเชื่อมบัญชีที่รองรับผ่าน Hermes โดยแยก OAuth ของทั้งสามโปรไฟล์
+- API Key อยู่ในข้อมูลส่วนตัวของเครื่อง ไม่คืนค่า Key ใน API สาธารณะและไม่ขึ้น Git; Qwen เลือกภูมิภาคตรง Key
+- ศูนย์สถานะและ first-run setup ตรวจผู้ให้บริการที่เลือกจริง ไม่จำกัดเฉพาะ ChatGPT/OpenRouter
+- แนวทางติดตั้งและใช้งาน: [คู่มือเชื่อม AI](docs/ai-providers.md)

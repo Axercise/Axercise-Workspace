@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { locateHermes } from "./hermes-install.mjs";
 import { stringify } from "yaml";
+import { providerEnvironment, providerBaseUrl, providerKey, MANAGED_AI_ENV } from "./ai-providers.mjs";
 export const root = process.env.AXERCISE_ROOT || path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const dataDir = process.env.AXERCISE_DATA_DIR || path.join(root, ".axercise");
 export const learningPython = process.env.AXERCISE_LEARNING_PYTHON || (process.platform === "win32" && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Axercise", "runtimes", "learning-python", "Scripts", "python.exe") : path.join(dataDir, "learning-python", "bin", "python"));
@@ -35,6 +36,7 @@ export function provision() {
     const bot = config.discord.find(d => d.agent === agent.id);
     const yaml = {
       model: { provider: config.defaultProvider, default: config.defaultModel },
+      ...(providerBaseUrl(config, "custom:axercise") ? { custom_providers: [{ name: "axercise", base_url: providerBaseUrl(config, "custom:axercise"), api_key: providerKey(config, "custom:axercise"), model: config.aiProviders?.["custom:axercise"]?.model || "" }] } : {}),
       terminal: { backend: "local", cwd: root },
       approvals: { mode: config.approvalMode || "off" },
       gateway: { multiplex_profiles: false, platforms: { api_server: { enabled: true, port: agent.port, host: "127.0.0.1", key: config.gatewayKeys[agent.id] }, discord: { enabled: !!(bot?.token && bot?.allowedUserId) } } },
@@ -55,6 +57,6 @@ export function provision() {
 export function agentEnv(agent) {
   const c = readConfig(), bot = c.discord.find(d => d.agent === agent.id);
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(HERMES_|API_SERVER_|DISCORD_|OPENROUTER_API_KEY$|OPENAI_API_KEY$)/.test(key)) delete env[key];
-  return { ...env, HERMES_HOME: path.join(dataDir, "hermes", agent.id), HERMES_YOLO_MODE: c.approvalMode === "manual" ? "false" : "true", PYTHONUTF8: "1", API_SERVER_ENABLED: "true", API_SERVER_PORT: String(agent.port), API_SERVER_HOST: "127.0.0.1", API_SERVER_KEY: c.gatewayKeys[agent.id], ...(c.openrouterKey ? { OPENROUTER_API_KEY: c.openrouterKey } : {}), ...(bot?.token && bot?.allowedUserId ? { DISCORD_BOT_TOKEN: bot.token, DISCORD_ALLOWED_USERS: bot.allowedUserId, DISCORD_REQUIRE_MENTION: "true", ...(bot.channelId ? { DISCORD_HOME_CHANNEL: bot.channelId } : {}) } : {}) };
+  for (const key of Object.keys(env)) if (/^(HERMES_|API_SERVER_|DISCORD_)/.test(key) || MANAGED_AI_ENV.has(key)) delete env[key];
+  return { ...env, ...providerEnvironment(c), HERMES_HOME: path.join(dataDir, "hermes", agent.id), HERMES_YOLO_MODE: c.approvalMode === "manual" ? "false" : "true", PYTHONUTF8: "1", API_SERVER_ENABLED: "true", API_SERVER_PORT: String(agent.port), API_SERVER_HOST: "127.0.0.1", API_SERVER_KEY: c.gatewayKeys[agent.id], ...(bot?.token && bot?.allowedUserId ? { DISCORD_BOT_TOKEN: bot.token, DISCORD_ALLOWED_USERS: bot.allowedUserId, DISCORD_REQUIRE_MENTION: "true", ...(bot.channelId ? { DISCORD_HOME_CHANNEL: bot.channelId } : {}) } : {}) };
 }

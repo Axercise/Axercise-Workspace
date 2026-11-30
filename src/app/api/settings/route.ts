@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { body, fail, localRequest, AppError } from "@/server/http";
 import { publicSettings, updateConfig } from "@/server/store";
+import { aiProviderId, aiModelId } from "@/server/ai";
 export const runtime = "nodejs";
 export async function GET(req: Request) { try { localRequest(req); return NextResponse.json(publicSettings()); } catch (e) { return fail(e); } }
 const schema = z.object({
-  defaultProvider: z.enum(["openrouter", "openai-codex"]).optional(), defaultModel: z.string().trim().min(1).max(200).optional(),
+  defaultProvider: aiProviderId.optional(), defaultModel: aiModelId.optional(),
   openrouterKey: z.string().trim().max(1000).optional(), notionToken: z.string().trim().max(1000).optional(), notionParentPageId: z.string().trim().max(500).optional(),
   googleClientId: z.string().trim().max(500).optional(), googleClientSecret: z.string().trim().max(1000).optional(), calendarId: z.string().trim().min(1).max(500).optional(),
   discord: z.array(z.object({ agent: z.enum(["hermes", "secretary", "developer"]), token: z.string().trim().max(1000).optional(), allowedUserId: z.string().regex(/^\d{10,25}$|^$/), channelId: z.string().regex(/^\d{10,25}$|^$/), reminderMinutes: z.number().int().min(1).max(1440) })).max(3).optional(),
@@ -16,6 +17,7 @@ export async function PATCH(req: Request) {
     const result = updateConfig(c => {
       if (v.defaultProvider) c.defaultProvider = v.defaultProvider;
       if (v.defaultModel) c.defaultModel = v.defaultModel;
+      if (v.defaultProvider || v.defaultModel) { c.aiProviders ||= {}; (c.aiProviders[c.defaultProvider] ||= {}).model = c.defaultModel; }
       if (v.openrouterKey) c.openrouterKey = v.openrouterKey;
       if (v.notionToken) c.notion.token = v.notionToken;
       if (v.notionParentPageId !== undefined && v.notionParentPageId !== c.notion.parentPageId) {

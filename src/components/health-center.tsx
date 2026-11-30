@@ -35,7 +35,7 @@ export function HealthCenter() {
       catch (cause) { setError((cause as Error).message); } finally { setBusy(""); }
       return;
     }
-    if (connection.provider !== "openrouter" && connection.id.startsWith("ai:") && ["auth", "setup"].includes(connection.problem)) { setOpen(false); setLoginAgent(connection.id.split(":")[1]); return; }
+    if (connection.provider === "openai-codex" && connection.id.startsWith("ai:") && ["auth", "setup"].includes(connection.problem)) { setOpen(false); setLoginAgent(connection.id.split(":")[1]); return; }
     if (connection.id === "calendar" && connection.status === "auth_required") {
       setBusy("calendar"); setError("");
       try { const result = await api<{ url: string }>("/api/calendar/auth", { method: "POST", body: "{}" }); window.location.assign(result.url); }
@@ -46,7 +46,7 @@ export function HealthCenter() {
   }
   function repairLabel(connection: HealthConnection) {
     if (connection.problem === "gateway" && /^(ai|discord):/.test(connection.id)) return "เริ่มการเชื่อมต่อใหม่";
-    if (connection.provider !== "openrouter" && connection.id.startsWith("ai:") && ["auth", "setup"].includes(connection.problem)) return "เชื่อมบัญชีใหม่";
+    if (connection.provider === "openai-codex" && connection.id.startsWith("ai:") && ["auth", "setup"].includes(connection.problem)) return "เชื่อมบัญชีใหม่";
     if (connection.id === "calendar" && connection.status === "auth_required") return "เชื่อม Google ใหม่";
     return "เปิดการตั้งค่า";
   }

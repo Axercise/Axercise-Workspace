@@ -6,10 +6,11 @@ import { config, updateConfig, ROOT } from "@/server/store";
 import { setupStatus } from "@/server/setup";
 import { probeConnections } from "@/server/health-probes";
 import { inspectHermes, locateHermes } from "../../../../bin/hermes-install.mjs";
+import { NATIVE_AUTH_PROVIDERS } from "../../../../bin/ai-providers.mjs";
 
 const action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("runtime"), directory: z.string().trim().max(1024), approvalMode: z.enum(["manual", "off"]) }),
-  z.object({ action: z.literal("login") }),
+  z.object({ action: z.literal("login"), provider: z.enum(NATIVE_AUTH_PROVIDERS).optional() }).strict(),
   z.object({ action: z.literal("finish") }),
 ]);
 export async function GET(req: Request) {
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
       if (process.platform !== "win32" || process.env.AXERCISE_MANAGED !== "1") throw new AppError("เปิด Workspace ด้วยคำสั่ง axercise บน Windows หรือล็อกอินด้วย axercise login");
       // All arguments are fixed. Pass the Node path as data even when it contains spaces.
       await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; Start-Process -FilePath $env:AXERCISE_LOGIN_NODE -ArgumentList 'bin/interactive-login.mjs' -WorkingDirectory (Get-Location).Path"], {
-        cwd: ROOT, windowsHide: true, timeout: 10000, env: { ...process.env, AXERCISE_LOGIN_NODE: process.execPath },
+        cwd: ROOT, windowsHide: true, timeout: 10000, env: { ...process.env, AXERCISE_LOGIN_NODE: process.execPath, AXERCISE_LOGIN_PROVIDER: input.provider || "" },
       });
     } else {
       const status = setupStatus(config());

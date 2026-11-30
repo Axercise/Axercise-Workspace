@@ -1,0 +1,270 @@
+import { test, beforeEach, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { parse } from "yaml";
+
+const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "axercise-ai-test-"));
+process.env.AXERCISE_DATA_DIR = fixture;
+const { config, updateConfig, publicSettings } = await import("../src/server/store");
+const { saveAIConnection, providerModels, allAIModels } = await import("../src/server/ai");
+const { GET: connections, POST: saveConnection } = await import("../src/app/api/ai/providers/route");
+const { GET: models } = await import("../src/app/api/ai/models/route");
+const { PATCH: settings } = await import("../src/app/api/settings/route");
+const { POST: startAuth } = await import("../src/app/api/ai/auth/openrouter/route");
+const { GET: callback } = await import("../src/app/api/ai/auth/openrouter/callback/route");
+const { POST: setup } = await import("../src/app/api/setup/route");
+const { POST: chat } = await import("../src/app/api/hermes/[...path]/route");
+const { agentEnv, agents, provision } = await import("../bin/runtime.mjs");
+const { providerConfigured } = await import("../bin/provider-auth.mjs");
+const { probeConnections } = await import("../src/server/health-probes");
+
+const keyFor = (provider: string) => `fixture_${provider.replace(/[^a-z]/g, "_")}_private_key`;
+const request = (pathname: string, payload?: unknown, headers: Record<string, string> = {}) => new Request(`http://localhost${pathname}`, {
+  method: payload === undefined ? "GET" : "POST", headers: { host: "localhost", "x-axercise-client": "workspace", ...headers },
+  ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+});
+const connect = (provider: string, extra: Record<string, string> = {}) => saveAIConnection({ action: "save", provider, apiKey: keyFor(provider), ...extra });
+beforeEach(() => {
+  updateConfig(c => { c.defaultProvider = "openrouter"; c.defaultModel = "openrouter/free"; c.openrouterKey = ""; c.aiProviders = {}; });
+  for (const agent of agents) {
+    const home = path.join(fixture, "hermes", agent.id); fs.mkdirSync(home, { recursive: true });
+    fs.writeFileSync(path.join(home, "auth.json"), "{}");
+  }
+});
+after(() => {
+  const target = path.resolve(fixture);
+  assert.equal(path.dirname(target), path.resolve(os.tmpdir()));
+  assert.ok(path.basename(target).startsWith("axercise-ai-test-"));
+  fs.rmSync(target, { recursive: true, force: true });
+});
+
+test("save, retain and remove provider keys without exposing credentials in either settings API", async () => {
+  for (const provider of ["openrouter", "gemini", "anthropic", "xai", "alibaba", "openai-api", "deepseek"]) {
+    const response = await saveConnection(request("/api/ai/providers", { action: "save", provider, apiKey: keyFor(provider) }));
+    assert.equal(response.status, 200);
+    assert.ok((await response.json()).providers.find((row: any) => row.id === provider).keyConfigured);
+  }
+  connect("custom:axercise", { baseUrl: "https://fixture.example/v1" });
+  for (const value of [JSON.stringify(publicSettings()), await (await connections(request("/api/ai/providers"))).text()]) {
+    for (const provider of ["openrouter", "gemini", "anthropic", "xai", "alibaba", "openai-api", "deepseek", "custom:axercise"]) assert.equal(value.includes(keyFor(provider)), false);
+    assert.equal(value.includes(config().serviceToken), false);
+  }
+  saveAIConnection({ action: "save", provider: "gemini", apiKey: "" });
+  assert.equal(config().aiProviders!.gemini.apiKey, keyFor("gemini"));
+  saveAIConnection({ action: "remove", provider: "gemini" });
+  assert.equal(config().aiProviders!.gemini, undefined);
+  saveAIConnection({ action: "remove", provider: "openrouter" });
+  assert.equal(config().openrouterKey, "");
+});
+
+test("local origin, provider IDs, key fields and endpoint URLs are validated before any request", async t => {
+  let called = 0; t.mock.method(globalThis, "fetch", async () => { called++; throw new Error(); });
+  assert.equal((await saveConnection(request("/api/ai/providers", { action: "save", provider: "gemini", apiKey: "fixture" }, { origin: "https://evil.example" }))).status, 403);
+  assert.equal((await models(request("/api/ai/models?provider=gemini", undefined, { host: "evil.example" }))).status, 403);
+  for (const value of ["https://user:pass@fixture.example/v1", "https://fixture.example/v1?key=hidden", "http://fixture.example/v1", "file:///private"]) {
+    assert.equal((await saveConnection(request("/api/ai/providers", { action: "save", provider: "custom:axercise", baseUrl: value }))).status, 400);
+  }
+  assert.equal((await saveConnection(request("/api/ai/providers", { action: "save", provider: "gemini", apiKey: "a\nb" }))).status, 400);
+  assert.equal((await saveConnection(request("/api/ai/providers", { action: "save", provider: "gemini", baseUrl: "https://evil.example" }))).status, 400);
+  assert.equal((await models(request("/api/ai/models?provider=unknown"))).status, 400);
+  assert.equal((await models(request("/api/ai/models?provider=gemini&agent=unknown"))).status, 400);
+  assert.equal((await setup(request("/api/setup", { action: "login", provider: "openai-codex;bad-command" }))).status, 400);
+  assert.equal((await setup(request("/api/setup", { action: "login", provider: "qwen-oauth" }))).status, 400);
+  assert.equal(called, 0);
+});
+
+test("Gemini discovery authenticates in headers, paginates and excludes embedding models", async t => {
+  connect("gemini"); let calls = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input)); calls++;
+    assert.equal(url.origin, "https://generativelanguage.googleapis.com");
+    assert.equal(new Headers(init?.headers).get("x-goog-api-key"), keyFor("gemini"));
+    assert.equal(url.searchParams.has("key"), false); assert.equal(init?.redirect, "error");
+    return Response.json(url.searchParams.has("pageToken") ? { models: [{ name: "models/gemini-second", supportedGenerationMethods: ["generateContent"] }] } : {
+      models: [{ name: "models/gemini-first", displayName: "First chat model", supportedGenerationMethods: ["generateContent"] }, { name: "models/embedding-only", supportedGenerationMethods: ["embedContent"] }], nextPageToken: "next-fixture",
+    });
+  });
+  assert.deepEqual((await providerModels("gemini", "hermes", true)).map(row => row.id), ["gemini-first", "gemini-second"]);
+  assert.equal(calls, 2);
+});
+
+test("Claude discovery uses its versioned API, capabilities and same-origin pagination", async t => {
+  connect("anthropic");
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input)), headers = new Headers(init?.headers);
+    assert.equal(url.origin, "https://api.anthropic.com");
+    assert.equal(headers.get("Authorization"), `Bearer ${keyFor("anthropic")}`);
+    assert.equal(headers.get("anthropic-version"), "2026-10-21");
+    return Response.json(url.searchParams.has("after_id") ? { data: [{ id: "claude-retired", lifecycle: "retired" }], has_more: false } : { data: [{ id: "claude-fixture", display_name: "Claude Fixture", capabilities: { vision: { supported: true } } }], has_more: true, last_id: "fixture-cursor" });
+  });
+  const list = await providerModels("anthropic", "hermes", true);
+  assert.deepEqual(list, [{ id: "claude-fixture", provider: "anthropic", label: "Claude Fixture", vision: true }]);
+});
+
+test("Grok, Qwen, OpenAI and DeepSeek route to their own endpoints with their own keys", async t => {
+  const cases = [
+    { provider: "xai", host: "api.x.ai", id: "grok-fixture", excluded: "grok-imagine-fixture" },
+    { provider: "alibaba", host: "dashscope.aliyuncs.com", id: "qwen-fixture", excluded: "text-embedding-fixture" },
+    { provider: "openai-api", host: "api.openai.com", id: "gpt-fixture", excluded: "whisper-fixture" },
+    { provider: "deepseek", host: "api.deepseek.com", id: "deepseek-fixture", excluded: "embedding-fixture" },
+  ] as const;
+  let active: typeof cases[number] = cases[0];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    assert.equal(new URL(String(input)).hostname, active.host);
+    assert.equal(new Headers(init?.headers).get("Authorization"), `Bearer ${keyFor(active.provider)}`);
+    return Response.json({ data: [{ id: active.id }, { id: active.excluded }] });
+  });
+  for (active of cases) {
+    connect(active.provider, active.provider === "alibaba" ? { baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1" } : {});
+    assert.deepEqual((await providerModels(active.provider, "hermes", true)).map(row => row.id), [active.id]);
+  }
+});
+
+test("OpenRouter validates its key before reading models and preserves vendor model IDs", async t => {
+  connect("openrouter"); let valid = false, modelRequests = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/key")) return Response.json({ error: `invalid ${keyFor("openrouter")}` }, { status: valid ? 200 : 401 });
+    modelRequests++;
+    return Response.json({ data: [{ id: "vendor/chat", name: "Chat", architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] } }, { id: "vendor/embed", architecture: { output_modalities: ["embedding"] } }] });
+  });
+  const bad = await models(request("/api/ai/models?provider=openrouter&refresh=1"));
+  assert.equal(bad.status, 401); assert.equal((await bad.text()).includes(keyFor("openrouter")), false); assert.equal(modelRequests, 0);
+  valid = true;
+  assert.deepEqual(await providerModels("openrouter", "hermes", true), [{ id: "vendor/chat", provider: "openrouter", label: "Chat", vision: true }]);
+});
+
+test("custom models support loopback without a key, and errors never reflect upstream credentials", async t => {
+  saveAIConnection({ action: "save", provider: "custom:axercise", baseUrl: "http://127.0.0.1:1234/v1" });
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(input), "http://127.0.0.1:1234/v1/models");
+    assert.equal(new Headers(init?.headers).get("Authorization"), null);
+    return Response.json({ data: [{ id: "local/model" }] });
+  });
+  assert.equal((await providerModels("custom:axercise", "hermes", true))[0].id, "local/model");
+});
+
+test("each agent receives configured API credentials, endpoint overrides and private custom config", () => {
+  for (const provider of ["openrouter", "gemini", "anthropic", "xai", "alibaba", "openai-api", "deepseek"]) connect(provider);
+  connect("custom:axercise", { baseUrl: "https://fixture.example/v1" });
+  updateConfig(c => { c.defaultProvider = "gemini"; c.defaultModel = "gemini-fixture"; c.aiProviders!.alibaba.baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1"; });
+  provision();
+  for (const agent of agents) {
+    const env = agentEnv(agent) as Record<string, string>;
+    for (const [name, provider] of Object.entries({ OPENROUTER_API_KEY: "openrouter", GOOGLE_API_KEY: "gemini", ANTHROPIC_API_KEY: "anthropic", XAI_API_KEY: "xai", DASHSCOPE_API_KEY: "alibaba", OPENAI_API_KEY: "openai-api", DEEPSEEK_API_KEY: "deepseek" })) assert.equal(env[name], keyFor(provider));
+    assert.equal(env.DASHSCOPE_BASE_URL, "https://dashscope.aliyuncs.com/compatible-mode/v1");
+    assert.equal(providerConfigured(config(), "gemini", env.HERMES_HOME), true);
+    const yaml = parse(fs.readFileSync(path.join(env.HERMES_HOME, "config.yaml"), "utf8"));
+    assert.equal(yaml.model.provider, "gemini"); assert.equal(yaml.model.default, "gemini-fixture");
+    assert.equal(yaml.custom_providers[0].name, "axercise"); assert.equal(yaml.custom_providers[0].api_key, keyFor("custom:axercise"));
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(env.HERMES_HOME, "auth.json"), "utf8")), {});
+  }
+});
+
+test("native accounts stay profile-scoped while API key health uses the selected provider", async t => {
+  fs.writeFileSync(path.join(fixture, "hermes", "hermes", "auth.json"), JSON.stringify({ credential_pool: { "openai-codex": [{ auth_type: "oauth", access_token: "fixture-oauth-token" }] } }));
+  const snapshot = publicSettings().aiProviders!.find(row => row.id === "openai-codex")!;
+  assert.deepEqual(snapshot.accounts.map(row => row.configured), [true, false, false]);
+  assert.equal((await models(request("/api/ai/models?provider=openai-codex&agent=secretary"))).status, 409);
+  connect("gemini"); updateConfig(c => { c.defaultProvider = "gemini"; c.defaultModel = "gemini-fixture"; });
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => new URL(String(input)).hostname === "127.0.0.1"
+    ? Response.json({ platform: "hermes-agent", gateway_state: "running" })
+    : Response.json({ models: [{ name: "models/gemini-fixture", supportedGenerationMethods: ["generateContent"] }] }));
+  const result = await probeConnections("ai:hermes");
+  assert.equal(result[0].status, "healthy"); assert.equal(result[0].provider, "gemini");
+});
+
+test("persisted API keys are not mistaken for native OAuth after removing a Workspace connection", () => {
+  const home = path.join(fixture, "hermes", "hermes");
+  fs.writeFileSync(path.join(home, "auth.json"), JSON.stringify({ credential_pool: { anthropic: [{ auth_type: "api_key", source: "env:ANTHROPIC_API_KEY", access_token: keyFor("anthropic") }] } }));
+  connect("anthropic");
+  assert.equal(providerConfigured(config(), "anthropic", home), true);
+  saveAIConnection({ action: "remove", provider: "anthropic" });
+  assert.equal(providerConfigured(config(), "anthropic", home), false);
+  assert.equal(publicSettings().aiProviders!.find(row => row.id === "anthropic")!.configured, false);
+});
+
+test("agent environments exclude inherited credentials and endpoint overrides from other shells", () => {
+  const foreign = { GEMINI_API_KEY: "foreign-key", GOOGLE_API_KEY: "foreign-key", ANTHROPIC_TOKEN: "foreign-token", CLAUDE_CODE_OAUTH_TOKEN: "foreign-token", OPENAI_BASE_URL: "https://foreign.example/v1", XAI_BASE_URL: "https://foreign.example/v1" };
+  const previous = Object.fromEntries(Object.keys(foreign).map(name => [name, process.env[name]]));
+  try {
+    Object.assign(process.env, foreign);
+    connect("gemini");
+    const env = agentEnv(agents[0]) as Record<string, string>;
+    assert.equal(env.GOOGLE_API_KEY, keyFor("gemini"));
+    for (const name of ["GEMINI_API_KEY", "ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_BASE_URL", "XAI_BASE_URL"]) assert.equal(env[name], undefined);
+  } finally {
+    for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
+  }
+});
+
+test("new defaults persist manual model choices and chat forwards the provider/model without keys", async t => {
+  connect("gemini");
+  const response = await settings(new Request("http://localhost/api/settings", { method: "PATCH", headers: { host: "localhost", "x-axercise-client": "workspace" }, body: JSON.stringify({ defaultProvider: "gemini", defaultModel: "gemini-manual" }) }));
+  assert.equal(response.status, 200); assert.equal(config().aiProviders!.gemini.model, "gemini-manual");
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (new URL(String(input)).hostname !== "127.0.0.1") return Response.json({ models: [{ name: "models/gemini-other", supportedGenerationMethods: ["generateContent"] }] });
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.provider, "gemini"); assert.equal(body.model, "gemini-manual");
+    assert.equal(JSON.stringify(body).includes(keyFor("gemini")), false);
+    return new Response("event: done\ndata: {}\n\n", { headers: { "content-type": "text/event-stream" } });
+  });
+  assert.ok((await allAIModels("hermes")).models.some(row => row.id === "gemini-manual"));
+  const reply = await chat(request("/api/hermes/api/sessions/fixture/chat/stream", { message: "test", provider: "gemini", model: "gemini-manual" }), { params: Promise.resolve({ path: ["api", "sessions", "fixture", "chat", "stream"] }) });
+  assert.equal(reply.status, 200);
+});
+
+async function oauthFlow() {
+  const response = await startAuth(request("/api/ai/auth/openrouter", {}));
+  assert.equal(response.status, 200);
+  const output = await response.json(), target = new URL(output.url), callbackUrl = new URL(target.searchParams.get("callback_url")!);
+  const cookie = response.headers.get("set-cookie")!.split(";")[0];
+  const state = callbackUrl.searchParams.get("state")!;
+  const flow = JSON.parse(fs.readFileSync(path.join(fixture, "ai-oauth", `${state}.json`), "utf8"));
+  assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(target.searchParams.get("code_challenge"), createHash("sha256").update(flow.verifier).digest("base64url"));
+  assert.equal(JSON.stringify(output).includes(flow.verifier), false);
+  assert.match(response.headers.get("set-cookie")!, /HttpOnly; SameSite=Lax/);
+  callbackUrl.searchParams.set("code", "fixture-authorization-code");
+  return { cookie, state, flow, callbackUrl, req: () => new Request(callbackUrl, { headers: { host: "localhost", cookie } }) };
+}
+
+test("OpenRouter OAuth binds the browser, uses S256, stores only the resulting key and prevents replay", async t => {
+  const flow = await oauthFlow(); let calls = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    calls++; assert.equal(String(input), "https://openrouter.ai/api/v1/auth/keys"); assert.equal(init?.redirect, "error");
+    assert.deepEqual(JSON.parse(String(init?.body)), { code: "fixture-authorization-code", code_verifier: flow.flow.verifier, code_challenge_method: "S256" });
+    return Response.json({ key: "fixture_oauth_generated_private_key" });
+  });
+  assert.equal((await callback(new Request(flow.callbackUrl, { headers: { host: "localhost" } }))).status, 400);
+  const response = await callback(flow.req()); assert.equal(response.status, 200);
+  const text = await response.text();
+  assert.equal(config().openrouterKey, "fixture_oauth_generated_private_key");
+  for (const secret of [config().openrouterKey, flow.flow.verifier, "fixture-authorization-code"]) assert.equal(text.includes(secret), false);
+  assert.match(response.headers.get("content-security-policy")!, /nonce-/);
+  assert.equal((await callback(flow.req())).status, 400); assert.equal(calls, 1);
+});
+
+test("OAuth rejects expired, cross-origin and duplicate callbacks without replacing a working key", async t => {
+  connect("openrouter"); const flow = await oauthFlow(); let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json({ error: keyFor("openrouter") }, { status: 403 }); });
+  const duplicate = new URL(flow.callbackUrl); duplicate.searchParams.append("state", flow.state);
+  assert.equal((await callback(new Request(duplicate, { headers: { host: "localhost", cookie: flow.cookie } }))).status, 400);
+  assert.equal((await startAuth(request("/api/ai/auth/openrouter", {}, { origin: "https://evil.example" }))).status, 403);
+  fs.writeFileSync(path.join(fixture, "ai-oauth", `${flow.state}.json`), JSON.stringify({ ...flow.flow, expiresAt: Date.now() - 1 }));
+  assert.equal((await callback(flow.req())).status, 400); assert.equal(calls, 0);
+  const retry = await oauthFlow();
+  const response = await callback(retry.req()); assert.equal(response.status, 400);
+  assert.equal((await response.text()).includes(keyFor("openrouter")), false);
+  assert.equal(config().openrouterKey, keyFor("openrouter"));
+});
+
+test("parallel OAuth callbacks claim the authorization code exactly once", async t => {
+  const flow = await oauthFlow(); let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; await new Promise(resolve => setTimeout(resolve, 20)); return Response.json({ key: "fixture_parallel_oauth_key" }); });
+  const results = await Promise.all([callback(flow.req()), callback(flow.req())]);
+  assert.deepEqual(results.map(row => row.status).sort(), [200, 400]); assert.equal(calls, 1);
+});

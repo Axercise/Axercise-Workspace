@@ -38,7 +38,7 @@ export function MachineSetup({ initial }: { initial: Status }) {
       <label className="field"><span>การรันคำสั่งบน Windows</span><select value={mode} onChange={e => setMode(e.target.value as typeof mode)}><option value="manual">ถามก่อนรันคำสั่งที่ Hermes กำหนดให้ยืนยัน</option><option value="off">อนุญาตให้รันโดยไม่ถามอีก</option></select></label>
       <Button disabled={busy} variant="secondary" onClick={() => submit("runtime")}>ตรวจหาและเชื่อม Hermes</Button>
     </section>
-    {(["AI", "Notion"] as const).map(name => <section key={name}><h2>{name === "AI" ? "บัญชี AI" : "ฐานข้อมูล Notion"}</h2><p>{name === "AI" ? "เลือก ChatGPT หรือ OpenRouter หนึ่งบัญชี" : "เชื่อมหน้าที่จะใช้เก็บ Tasks และ Brain Dump"}</p>
+    {(["AI", "Notion"] as const).map(name => <section key={name}><h2>{name === "AI" ? "บัญชี AI" : "ฐานข้อมูล Notion"}</h2><p>{name === "AI" ? "เชื่อมบัญชี AI หรือ API Key ของผู้ให้บริการที่ต้องการหนึ่งค่าย" : "เชื่อมหน้าที่จะใช้เก็บ Tasks และ Brain Dump"}</p>
       <Button variant="secondary" onClick={() => setTab(name)}>{(name === "AI" ? status.ai : status.notion) ? "จัดการ" : "เชื่อม"} {name}</Button></section>)}
     <p>Google Calendar และ Discord เชื่อมภายหลังได้ในตั้งค่า</p>
     <Button disabled={busy} onClick={() => submit("finish")}>{busy ? "กำลังตรวจสอบ…" : "ตรวจการเชื่อมต่อและเข้า Workspace"}</Button>

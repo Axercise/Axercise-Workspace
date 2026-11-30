@@ -1,0 +1,20 @@
+.ai-settings-panel > h3 { margin-bottom: 8px; }
+.ai-current-default { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px; padding: 12px 14px; margin-top: 18px; border: 1px solid #555; background: #202020; border-radius: 9px; font-size: 13px; }
+.ai-current-default > span { color: #bbb; }
+.ai-current-default code { overflow-wrap: anywhere; color: #e3e3e3; }
+.ai-provider-card, .ai-model-card { border: 1px solid #515151; background: #272727; padding: 16px; border-radius: 11px; margin-top: 16px; }
+.ai-provider-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.ai-provider-heading h4 { margin: 0 auto 0 0; font-size: 16px; font-weight: 600; }
+.ai-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.ai-actions > small { color: #ccc; font-size: 12px; }
+.ai-account-login { margin-top: 15px; padding-top: 14px; border-top: 1px solid #4b4b4b; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; font-size: 14px; }
+.ai-account-status { display: flex; flex-wrap: wrap; gap: 7px; }
+.ai-account-status > span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid #555; border-radius: 6px; color: #aaa; font-size: 12px; }
+.ai-account-status > span[data-connected="true"] { border-color: #aaa; color: #f1f1f1; }
+.ai-help { color: #bcbcbc; font-size: 13px; line-height: 1.8; margin-top: 12px; }
+.ai-catalog-error { color: #e1cece; font-size: 13px; border-left: 2px solid #9b8383; padding-left: 10px; margin-top: 12px; }
+.ai-model-search { width: 100%; padding: 8px 11px; margin-top: 14px; font-size: 14px; }
+.ai-manual-model { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 12px 0 16px; }
+.ai-manual-model input { accent-color: #eee; width: 16px; height: 16px; }
+.ai-model-card .field select { max-width: 100%; }
+@media (max-width: 600px) { .ai-provider-card, .ai-model-card { padding: 12px; } }

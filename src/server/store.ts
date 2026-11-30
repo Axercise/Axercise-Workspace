@@ -2,12 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { AGENTS, type AgentId, type PublicSettings } from "../lib/types";
+import { publicProviderConnections } from "../../bin/provider-auth.mjs";
 
 export const ROOT = process.env.AXERCISE_ROOT || process.cwd();
 export const DATA = process.env.AXERCISE_DATA_DIR || path.join(ROOT, ".axercise");
 export type Config = {
   version: 1; setupComplete?: boolean; approvalMode?: "manual" | "off"; hermesPath?: string; serviceToken: string; gatewayKeys: Record<AgentId, string>;
   timezone: string; defaultProvider: string; defaultModel: string; openrouterKey: string;
+  aiProviders?: Record<string, { apiKey?: string; baseUrl?: string; model?: string; updatedAt?: number }>;
   notion: { token: string; parentPageId: string; tasksId: string; notesId: string; learningId?: string };
   google: { clientId: string; clientSecret: string; refreshToken: string; accessToken: string; expiresAt: number; calendarId: string };
   discord: { agent: AgentId; token: string; allowedUserId: string; channelId: string; reminderMinutes: number }[];
@@ -37,6 +39,7 @@ export function publicSettings(): PublicSettings {
   const c = config();
   return {
     timezone: c.timezone, defaultProvider: c.defaultProvider, defaultModel: c.defaultModel, openrouterConfigured: !!c.openrouterKey,
+    aiProviders: publicProviderConnections(c, DATA) as PublicSettings["aiProviders"],
     notion: { configured: !!c.notion.token, parentPageId: c.notion.parentPageId, tasksReady: !!c.notion.tasksId, notesReady: !!c.notion.notesId },
     google: { configured: !!(c.google.clientId && c.google.clientSecret), connected: !!c.google.refreshToken, clientId: c.google.clientId, calendarId: c.google.calendarId },
     discord: c.discord.map(({ token, ...d }) => ({ ...d, tokenConfigured: !!token })),

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createController, CONTROL_HOST, CONTROL_PORT } from "./control.mjs";
 import { root, dataDir, agents, ensureConfig, readConfig, writeJSON, findHermes, hermesArgs, provision, agentEnv } from "./runtime.mjs";
 import { initializeDesktopNotifications, sendDesktopNotifications, sendDesktopHealthNotifications, sendDesktopBriefings } from "./desktop-notifications.mjs";
+import { providerConfigured } from "./provider-auth.mjs";
 ensureConfig();
 const children = new Map(); let stopping = false, fingerprint = "", timer, tick;
 const retry = new Map();
@@ -37,12 +38,12 @@ function ensureWeb() {
 }
 function reconcile() {
   if (stopping) return; ensureWeb();
-  const c = readConfig(); const next = JSON.stringify([c.defaultProvider, c.defaultModel, c.openrouterKey, c.discord, c.hermesPath, c.approvalMode]);
+  const c = readConfig(); const next = JSON.stringify([c.defaultProvider, c.defaultModel, c.openrouterKey, c.aiProviders, c.discord, c.hermesPath, c.approvalMode]);
   if (next !== fingerprint) { provision(); fingerprint = next; for (const [name, proc] of children) if (name !== "web") { terminate(proc); retry.delete(name); } }
   let hermes; try { hermes = findHermes(); } catch { return; }
   for (const agent of agents) {
     const home = path.join(dataDir, "hermes", agent.id);
-    const ready = c.defaultProvider === "openrouter" ? !!c.openrouterKey : fs.existsSync(path.join(home, "auth.json"));
+    const ready = providerConfigured(c, c.defaultProvider, home);
     if (ready && !children.has(agent.id) && (retry.get(agent.id) || 0) < Date.now() && !fs.existsSync(path.join(home, "axercise-login.lock"))) start(agent.id, hermes.python, [...hermesArgs, "gateway", "run"], root, agentEnv(agent));
   }
 }

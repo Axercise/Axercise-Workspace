@@ -23,7 +23,7 @@ npm link
 axercise
 ```
 
-เครื่องใหม่จะเปิดหน้าตั้งค่าก่อน เลือก Hermes เชื่อม ChatGPT หรือ OpenRouter และสร้างฐานข้อมูล Notion แล้วกดตรวจการเชื่อมต่อ หลังเลือก Hermes แล้วให้รัน `npm run setup:learning` เพื่อติดตั้งตัวอ่านเอกสาร ส่วน Google Calendar และ Discord เปิดใช้ภายหลังได้
+เครื่องใหม่จะเปิดหน้าตั้งค่าก่อน เลือก Hermes เชื่อมบัญชี AI หรือ API Key อย่างน้อยหนึ่งค่าย และสร้างฐานข้อมูล Notion แล้วกดตรวจการเชื่อมต่อ หลังเลือก Hermes แล้วให้รัน `npm run setup:learning` เพื่อติดตั้งตัวอ่านเอกสาร ส่วน Google Calendar และ Discord เปิดใช้ภายหลังได้
 
 สำหรับเครื่องที่พัฒนาโปรเจกต์นี้ มี dependencies และ production build เตรียมไว้แล้ว ใช้ `npm link` ครั้งเดียว จากนั้นใช้ `axercise` ได้จาก terminal ทั่วไป
 
@@ -135,21 +135,16 @@ axercise startup off
 
 ## เชื่อม AI
 
-### OpenRouter
+เปิด **ตั้งค่า → AI** เพื่อบันทึก API Key ของ Gemini, Claude, Grok, Qwen, OpenRouter, OpenAI, DeepSeek หรือ Custom OpenAI-compatible endpoint โหลดรายชื่อโมเดลแล้วกด **ใช้เป็นค่าเริ่มต้น** สลับค่ายและโมเดลเฉพาะแชทได้จากตัวเลือกใต้ช่องพิมพ์ ทั้งสาม Agent ใช้ Key ที่ตั้งค่าไว้ โดยความจำและ Session ยังแยกกัน
 
-เปิด **ตั้งค่าและการเชื่อมต่อ → AI** ใส่ OpenRouter API Key และบันทึก ค่าเริ่มต้น `openrouter/free` เป็น free-model router ของ OpenRouter สามารถเลือกหรือใส่ model ID อื่นในหน้าแชทได้ โมเดลแต่ละตัวรองรับภาพและเครื่องมือต่างกัน และใช้โควตาของบัญชีผู้ให้บริการ
-
-### บัญชี ChatGPT / Codex
+OpenRouter มีปุ่มเข้าสู่ระบบเพื่ออนุมัติการออก Key ส่วน ChatGPT/Codex และบัญชีที่ Hermes รองรับใช้ปุ่ม **เข้าสู่ระบบผ่าน Hermes** ดูขั้นตอน การเลือกภูมิภาค Qwen และการดูแลข้อมูลบัญชีใน [คู่มือเชื่อม AI](docs/ai-providers.md)
 
 ```powershell
-axercise login
+axercise login --provider openai-codex
+axercise login developer --provider openai-codex
 ```
 
-โปรแกรมจะเปิดตัวเลือกโมเดลของ Hermes ทีละ Agent ให้เลือก **ChatGPT or Codex Subscription** และทำขั้นตอนล็อกอินของ Hermes จากนั้นเลือกโมเดลที่บัญชีใช้ได้ โปรแกรมเก็บค่า provider/model ที่เลือกกลับมาเป็นค่าเริ่มต้น
-
-ล็อกอินเฉพาะตัวได้ด้วย `axercise login hermes`, `axercise login secretary` หรือ `axercise login developer` ถ้าระบบทำงานอยู่ คำสั่ง login จะหยุดระบบก่อนเพื่อหลีกเลี่ยงการเปลี่ยน credential พร้อมกับ gateway ที่กำลังทำงาน ล็อกอินเสร็จแล้วเปิด `axercise` อีกครั้ง
-
-กรณีย้ายที่ติดตั้ง Hermes ให้ตั้ง `AXERCISE_HERMES_PATH` เป็นโฟลเดอร์ `hermes-agent` ซึ่งมี `venv/Scripts/python.exe`
+คำสั่งแบบระบุ provider เชื่อมบัญชีโดยคงโมเดลเริ่มต้นไว้ให้เลือกในหน้าตั้งค่า ส่วน `axercise login` แบบเดิมยังเปิดตัวเลือกโมเดลของ Hermes ระหว่างล็อกอินระบบจะหยุด Gateway ชั่วคราว กรณีย้ายที่ติดตั้ง Hermes ให้ตั้ง `AXERCISE_HERMES_PATH` เป็นโฟลเดอร์ `hermes-agent` ซึ่งมี `venv/Scripts/python.exe`
 
 ## เชื่อม Notion ชุดใหม่
 

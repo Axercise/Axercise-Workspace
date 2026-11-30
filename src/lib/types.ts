@@ -13,6 +13,7 @@ export type Message = { id?: string; role: string; content: string | Array<Recor
 export type ConnectionState = { configured: boolean; ready?: boolean; message?: string };
 export type PublicSettings = {
   timezone: string; defaultProvider: string; defaultModel: string; openrouterConfigured: boolean;
+  aiProviders?: import("./ai").AIProviderConnection[];
   notion: { configured: boolean; parentPageId: string; tasksReady: boolean; notesReady: boolean };
   google: { configured: boolean; connected: boolean; clientId: string; calendarId: string };
   discord: { agent: AgentId; tokenConfigured: boolean; allowedUserId: string; channelId: string; reminderMinutes: number }[];

@@ -6,6 +6,7 @@ import { parse } from "yaml";
 import { requestControl, matchingInstance } from "./control.mjs";
 import { root, dataDir, agents, ensureConfig, writeJSON, readConfig, findHermes, hermesArgs, provision, agentEnv } from "./runtime.mjs";
 import { getStartupStatus, setStartupEnabled } from "./startup.mjs";
+import { NATIVE_AUTH_PROVIDERS, providerDefinition } from "./ai-providers.mjs";
 const command = process.argv[2] || "start", url = "http://127.0.0.1:3210";
 ensureConfig();
 async function control(action) { return requestControl(action, readConfig().serviceToken); }
@@ -30,15 +31,18 @@ else if (command === "startup") {
 }
 else if (command === "status") { const state = await running(), web = await webStatus(); if (matchingInstance(state, web)) console.log(`Axercise is running: ${url}\nThe workspace and background controller are connected.`); else if (state) { console.log("The Axercise controller is running, but the web server is not ready."); process.exitCode = 1; } else if (web?.name === "axercise") throw new Error("The Axercise web server is responding, but its background controller is unavailable."); else console.log("Axercise is stopped."); }
 else if (command === "login") {
-  const { python, install } = findHermes(), name = process.argv[3]; const targets = name ? agents.filter(a => a.id === name) : agents;
+  const loginArgs = process.argv.slice(3), flag = loginArgs.indexOf("--provider"), provider = flag >= 0 ? loginArgs[flag + 1] : undefined;
+  if (flag >= 0) { if (!provider || !NATIVE_AUTH_PROVIDERS.includes(provider)) throw new Error("Unsupported account provider"); loginArgs.splice(flag, 2); }
+  if (loginArgs.length > 1 || loginArgs.some(arg => arg.startsWith("--"))) throw new Error("Use axercise login [hermes|secretary|developer] [--provider openai-codex|anthropic|xai-oauth]");
+  const { python, install } = findHermes(), name = loginArgs[0]; const targets = name ? agents.filter(a => a.id === name) : agents;
   if (!targets.length) throw new Error("เลือก hermes, secretary หรือ developer");
   if (await running()) await stop();
   provision();
   for (const a of targets) {
-    console.log(`\nเชื่อมบัญชี ChatGPT สำหรับ ${a.name}`); const lock = path.join(dataDir, "hermes", a.id, "axercise-login.lock"); fs.writeFileSync(lock, "login");
-    try { const result = spawnSync(python, [...hermesArgs, "model"], { cwd: root, env: agentEnv(a), stdio: "inherit", windowsHide: false }); if (result.status !== 0) process.exitCode = 1; } finally { fs.unlinkSync(lock); }
+    console.log(`\nเชื่อมบัญชี ${providerDefinition(provider || "openai-codex")?.label || "AI"} สำหรับ ${a.name}`); const lock = path.join(dataDir, "hermes", a.id, "axercise-login.lock"); fs.writeFileSync(lock, "login");
+    try { const args = provider ? ["auth", "add", provider, "--type", "oauth"] : ["model"]; const result = spawnSync(python, [...hermesArgs, ...args], { cwd: root, env: agentEnv(a), stdio: "inherit", windowsHide: false }); if (result.status !== 0) process.exitCode = 1; } finally { fs.unlinkSync(lock); }
   }
-  if (!process.exitCode) { const c = readConfig(), chosen = parse(fs.readFileSync(path.join(dataDir, "hermes", targets[0].id, "config.yaml"), "utf8")); c.defaultProvider = chosen.model?.provider || "openai-codex"; c.defaultModel = chosen.model?.default || chosen.model?.model || c.defaultModel; writeJSON(path.join(dataDir, "config.json"), c); console.log("เชื่อมบัญชีแล้ว เปิด axercise แล้วเลือกโมเดลที่บัญชีรองรับในหน้าแชท"); }
+  if (!process.exitCode) { if (!provider) { const c = readConfig(), chosen = parse(fs.readFileSync(path.join(dataDir, "hermes", targets[0].id, "config.yaml"), "utf8")); c.defaultProvider = chosen.model?.provider || "openai-codex"; c.defaultModel = chosen.model?.default || chosen.model?.model || c.defaultModel; writeJSON(path.join(dataDir, "config.json"), c); } console.log("เชื่อมบัญชีแล้ว เปิด axercise แล้วเลือกโมเดลที่บัญชีรองรับในหน้าแชท"); }
 } else if (command === "start" || command === "restart") {
   if (command === "restart") await stop();
   if (!await running()) {

@@ -10,6 +10,9 @@ import { hermes } from "./hermes";
 import { probeCalendarAccess } from "./calendar";
 import { reminderState } from "./reminders";
 import { requestControl } from "../../bin/control.mjs";
+import { aiProviderId, providerModels } from "./ai";
+import { providerDefinition, providerKey } from "../../bin/ai-providers.mjs";
+import { providerConfigured } from "../../bin/provider-auth.mjs";
 const execute = promisify(execFile);
 type Probe = { status: HealthStatus; problem: HealthProblem; message: string; details?: string[] };
 type Gateway = { reachable: boolean; discordState: string; active: number };
@@ -132,6 +135,20 @@ export async function probeConnections(id?: HealthId): Promise<HealthResult[]> {
   const gateway = (agent: AgentId) => { if (!gateways.has(agent)) gateways.set(agent, readGateway(agent)); return gateways.get(agent)!; };
   let openrouter: Promise<Probe> | undefined, channel: Promise<any> | undefined;
   const router = () => openrouter ||= openrouterProbe();
+  let apiProvider: Promise<Probe> | undefined;
+  const selectedProvider = (agent: AgentId): Promise<Probe> => {
+    if (c.defaultProvider === "openrouter") return router();
+    if (c.defaultProvider === "openai-codex") return codex(agent);
+    const probe = async (): Promise<Probe> => {
+      if (!providerConfigured(c, c.defaultProvider, path.join(DATA, "hermes", agent))) return missing("ยังไม่ได้เชื่อมบัญชีหรือ API Key ของผู้ให้บริการนี้");
+      try {
+        await providerModels(aiProviderId.parse(c.defaultProvider), agent);
+        return healthy(`เชื่อม ${providerDefinition(c.defaultProvider)?.label || "AI"} ได้`, ["ตรวจผ่านรายการโมเดล โดยไม่ส่งข้อความเข้า AI"]);
+      } catch (error) { return classify(error); }
+    };
+    if (providerKey(c, c.defaultProvider) || c.defaultProvider === "custom:axercise") return apiProvider ||= probe();
+    const pending = providerQueue.then(probe); providerQueue = pending.catch(() => undefined); return pending;
+  };
   const discordContext = () => channel ||= (async () => { const bot = c.discord.find(item => item.agent === "secretary"); if (!bot?.token || !bot.channelId) return undefined; try { return await jsonRequest(`https://discord.com/api/v10/channels/${encodeURIComponent(bot.channelId)}`, { Authorization: `Bot ${bot.token}` }); } catch { return undefined; } })();
   return Promise.all(selected.map(async serviceId => {
     const start = Date.now(); let result: Probe, name: string, group: HealthResult["group"];
@@ -144,10 +161,10 @@ export async function probeConnections(id?: HealthId): Promise<HealthResult[]> {
       if (serviceId.startsWith("discord:")) { name = `Discord · ${profile.name}`; group = "discord"; result = await discordProbe(agent, await gateway(agent), discordContext()); }
       else {
         name = `AI · ${profile.name}`; group = "ai";
-        const [provider, runtime] = await Promise.all([c.defaultProvider === "openrouter" ? router() : codex(agent), gateway(agent)]);
+        const [provider, runtime] = await Promise.all([selectedProvider(agent), gateway(agent)]);
         result = provider.status !== "healthy" ? provider : !runtime.reachable ? { status: "degraded", problem: "gateway", message: "บัญชี AI ผ่านการตรวจ แต่ Gateway ของ Agent ยังไม่พร้อม กดเริ่ม Agent ใหม่ได้" } : healthy("Gateway และบัญชี AI ผ่านการตรวจ", [...(provider.details || []), `โมเดลเริ่มต้น: ${c.defaultModel}`]);
       }
     }
-    return { id: serviceId, name, group, ...result, ...(serviceId.startsWith("ai:") ? { provider: c.defaultProvider as "openai-codex" | "openrouter" } : {}), details: result.details || [], checkedAt: Date.now(), latencyMs: Date.now() - start, ...(serviceId === "openrouter" && c.defaultProvider !== "openrouter" ? { optional: true } : {}) };
+    return { id: serviceId, name, group, ...result, ...(serviceId.startsWith("ai:") ? { provider: c.defaultProvider } : {}), details: result.details || [], checkedAt: Date.now(), latencyMs: Date.now() - start, ...(serviceId === "openrouter" && c.defaultProvider !== "openrouter" ? { optional: true } : {}) };
   }));
 }
