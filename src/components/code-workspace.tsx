@@ -9,7 +9,7 @@ import { AppMenu, WorkspaceBack } from "./app-menu";
 import { CodeEditor } from "./code-editor";
 import { CodeFollow } from "./code-follow";
 import { CodeGit } from "./code-git";
-import { CodeBrowser } from "./code-browser";
+import { CodeBrowser } from "./code-browser-dock";
 import { CodeAfk } from "./code-afk";
 import { TerminalDock } from "./terminal-dock";
 import { CodeResizeHandle, useCodePanelSize } from "./code-resize";

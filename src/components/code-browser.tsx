@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink, Globe, Hand, Loader2, Maximize2, Minimize2, Monitor, Play, Plus, RotateCw, Square, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Globe, Hand, Loader2, Maximize2, Minimize2, Monitor, PanelRightClose, Play, Plus, RotateCw, Square, X } from "lucide-react";
 import { api } from "@/lib/client";
 import { Button } from "./ui/button";
 import "./code-browser.css";
@@ -15,7 +15,10 @@ type BrowserState = {
 const initial: BrowserState = { running: false, mode: "ai", busy: false, url: "about:blank", viewport: { width: 1280, height: 800 }, tabs: [] };
 const endpoint = "/api/code/browser";
 
-export function CodeBrowser({ project, onClose }: { project: string; onClose: () => void }) {
+export function CodeBrowserView({ project, onClose, ownerWindow, detached, onPopout, onDock, windowMessage }: {
+  project: string; onClose: () => void; ownerWindow?: Window; detached: boolean;
+  onPopout: () => void; onDock: () => void; windowMessage: string;
+}) {
   const [state, setState] = useState(initial);
   const [url, setURL] = useState("http://localhost:3000");
   const [error, setError] = useState("");
@@ -59,7 +62,8 @@ export function CodeBrowser({ project, onClose }: { project: string; onClose: ()
   useEffect(() => {
     const node = screen.current; if (!node) return;
     const measure = () => setScreenSize({ width: node.clientWidth, height: node.clientHeight });
-    const observer = new ResizeObserver(measure); observer.observe(node); measure();
+    const view = node.ownerDocument.defaultView as typeof window | null;
+    const observer = new (view?.ResizeObserver || ResizeObserver)(measure); observer.observe(node); measure();
     const wheel = (event: WheelEvent) => {
       if (live.current.mode !== "manual" || !live.current.running || live.current.busy) return;
       event.preventDefault();
@@ -69,13 +73,14 @@ export function CodeBrowser({ project, onClose }: { project: string; onClose: ()
     return () => { observer.disconnect(); node.removeEventListener("wheel", wheel); };
     // A ProjectEditor owns one project for its lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ownerWindow]);
   useEffect(() => {
     if (!large) return;
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setLarge(false); };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [large]);
+    const ownerDocument = ownerWindow?.document || document;
+    ownerDocument.addEventListener("keydown", escape);
+    return () => ownerDocument.removeEventListener("keydown", escape);
+  }, [large, ownerWindow]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -99,7 +104,7 @@ export function CodeBrowser({ project, onClose }: { project: string; onClose: ()
             const name = packet.match(/^event: (.+)$/m)?.[1], raw = packet.match(/^data: (.+)$/m)?.[1];
             if (!raw) continue;
             const data = JSON.parse(raw);
-            if (name === "state") { setState(data); if (data.url !== "about:blank" && address.current !== document.activeElement) setURL(data.url); }
+            if (name === "state") { setState(data); if (data.url !== "about:blank" && address.current !== address.current?.ownerDocument.activeElement) setURL(data.url); }
             if (name === "frame" && image.current) image.current.src = `data:image/jpeg;base64,${data.image}`;
           }
         }
@@ -123,7 +128,7 @@ export function CodeBrowser({ project, onClose }: { project: string; onClose: ()
   const scale = Math.min(1, Math.max(1, screenSize.width - 24) / state.viewport.width, Math.max(1, screenSize.height - 24) / state.viewport.height);
   return <section className={`code-browser ${large ? "code-browser-large" : ""}`} aria-label="Workspace Browser">
     <header className="browser-heading"><span><Globe size={16} /><strong>Browser</strong><i className={connected ? "connected" : ""} />{state.busy ? <small>{state.tool || "Working…"}</small> : <small>{state.mode === "manual" ? "You have control" : "AI can use this browser"}</small>}</span><div>
-      <button className="icon-button" title={large ? "กลับขนาดเดิม" : "ขยาย Browser"} aria-label={large ? "ย่อ Browser" : "ขยาย Browser"} onClick={() => setLarge(!large)}>{large ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
+      {detached ? <button className="icon-button" title="กลับเข้าเว็บ" aria-label="กลับเข้าเว็บ" onClick={onDock}><PanelRightClose size={16} /></button> : <><button className="icon-button" title="แยก Browser เป็นหน้าต่างใหม่" aria-label="แยก Browser เป็นหน้าต่างใหม่" onClick={() => { setLarge(false); onPopout(); }}><ExternalLink size={16} /></button><button className="icon-button" title={large ? "กลับขนาดเดิม" : "ขยาย Browser"} aria-label={large ? "ย่อ Browser" : "ขยาย Browser"} onClick={() => setLarge(!large)}>{large ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button></>}
       <button className="icon-button" title="ซ่อน Browser โดยให้ AI ทำงานต่อ" aria-label="ซ่อน Browser" onClick={onClose}><X size={16} /></button>
     </div></header>
     <div className="browser-tabs">{state.tabs.map(tab => <button key={tab.index} className={tab.current ? "current" : ""} title={tab.url} disabled={working} onClick={() => void tool("browser_tabs", { action: "select", index: tab.index })}><Globe size={12} /><span>{tab.title || "New tab"}</span></button>)}<button title="แท็บใหม่" aria-label="แท็บใหม่" disabled={working || !state.running} onClick={() => void tool("browser_tabs", { action: "new" })}><Plus size={15} /></button></div>
@@ -140,6 +145,7 @@ export function CodeBrowser({ project, onClose }: { project: string; onClose: ()
       <button className="icon-button" aria-label="หยุด Browser" title="หยุด Browser โปรเจกต์นี้" disabled={working || !state.running} onClick={() => void act({ action: "stop" })}><Square size={14} /></button>
     </div>
     {error && <div className="browser-error" role="alert">{error.slice(0, 1200)}</div>}
+    {windowMessage && <div className="browser-error" role="status">{windowMessage}</div>}
     <div ref={screen} className={`browser-screen ${manual ? "manual" : ""}`}>
       <div className="browser-page" style={{ aspectRatio: `${state.viewport.width}/${state.viewport.height}`, width: state.viewport.width * scale }}
         onContextMenu={event => event.preventDefault()}

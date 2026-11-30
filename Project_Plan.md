@@ -409,6 +409,7 @@ Stack : NextJS , Hermes , GPT Model ในการใช้เชื่อม�
 ### Code — Shared Browser / Live Preview
 
 - เพิ่มแผง Browser ข้างตัวแก้โค้ด ลากปรับความกว้าง ขยาย แสดงแท็บ URL ปุ่มย้อนกลับ โหลดใหม่ และ viewport Desktop/Tablet/Mobile
+- แยก Browser เป็นหน้าต่างเพื่อย้ายไปอีกจอได้ โดยรักษา Session และ stream เดิม คืนพื้นที่ให้ Code และดึงกลับด้วยปุ่มหรือปิดหน้าต่างแยก
 - แสดงภาพ Chromium headless จริงด้วย CDP screencast และให้ AI ใช้ Playwright MCP บน BrowserContext เดียวกัน ไม่เปิดหน้าต่าง Chrome ใหม่
 - รับช่วงควบคุมด้วยเมาส์ คีย์บอร์ด พิมพ์ภาษาไทยและวางข้อความได้ กั้นคำสั่ง AI ใหม่จนผู้ใช้คืนการควบคุม คำสั่งที่เริ่มแล้วทำต่อจนจบ
 - Codex ใน Terminal ใหม่ของ Code ใช้ MCP workspace_browser พร้อมผูกโปรเจกต์ และใช้ resume ประวัติเดิมได้ ไม่แก้ config หลักของบัญชี
