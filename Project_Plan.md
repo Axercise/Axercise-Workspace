@@ -406,4 +406,14 @@ Stack : NextJS , Hermes , GPT Model ในการใช้เชื่อม�
 - รวมปุ่มศูนย์สถานะกับแจ้งเตือนเป็นแผงลากย้ายได้ บันทึกตำแหน่ง/ซ่อน และเปิดจากเมนูระบบ; Code ซ่อนโดยอัตโนมัติเมื่อยังไม่มีค่าที่เลือกเอง
 - คู่มือ: [Git และประวัติโค้ด](docs/code-git.md)
 
+### Code — Shared Browser / Live Preview
+
+- เพิ่มแผง Browser ข้างตัวแก้โค้ด ลากปรับความกว้าง ขยาย แสดงแท็บ URL ปุ่มย้อนกลับ โหลดใหม่ และ viewport Desktop/Tablet/Mobile
+- แสดงภาพ Chromium headless จริงด้วย CDP screencast และให้ AI ใช้ Playwright MCP บน BrowserContext เดียวกัน ไม่เปิดหน้าต่าง Chrome ใหม่
+- รับช่วงควบคุมด้วยเมาส์ คีย์บอร์ด พิมพ์ภาษาไทยและวางข้อความได้ กั้นคำสั่ง AI ใหม่จนผู้ใช้คืนการควบคุม คำสั่งที่เริ่มแล้วทำต่อจนจบ
+- Codex ใน Terminal ใหม่ของ Code ใช้ MCP workspace_browser พร้อมผูกโปรเจกต์ และใช้ resume ประวัติเดิมได้ ไม่แก้ config หลักของบัญชี
+- Hermes ทั้งสามเชื่อม Browser ของโปรเจกต์ที่เปิดล่าสุดผ่าน MCP แยกโปรไฟล์ Browser ของแต่ละโปรเจกต์ไว้ในข้อมูลส่วนตัว
+- บริการ loopback ที่มี authentication อยู่ภายใต้ daemon และหยุดพร้อม axercise stop; ไม่ส่ง Browser profiles, ภาพหน้าจอ หรือ credentials ขึ้น Git
+- คู่มือ: [Browser ใน Code](docs/code-browser.md)
+
 แนวทางถัดไปสำหรับ Vibe Coding: Task Runner สำหรับ Test/Lint/Build พร้อมอ่านผล, AI Review จาก Diff ก่อน Commit และแผง PR/CI เพื่อดูผลตรวจจาก GitHub ใน Workspace (ยังไม่ได้เริ่มทำ)

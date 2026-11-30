@@ -14,9 +14,11 @@
     "typecheck": "tsc --noEmit",
     "check:hermes": "node scripts/check-hermes.mjs",
     "setup:learning": "node scripts/setup-learning.mjs",
+    "setup:browser": "playwright install chromium",
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
+    "@playwright/mcp": "0.0.86",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "class-variance-authority": "0.7.1",
@@ -27,6 +29,7 @@
     "next": "16.4.5",
     "node-notifier": "12.1.0",
     "node-pty": "1.1.0",
+    "playwright": "1.66.0-alpha-2026-11-18",
     "radix-ui": "1.6.7",
     "react": "19.3.0",
     "react-dom": "19.3.0",

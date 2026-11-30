@@ -34,7 +34,9 @@ export function projects(): CodeProject[] {
 function rootDirectory(directory: string, browse = false) {
   if (!path.isAbsolute(directory) || (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(directory))) throw new AppError("ระบุตำแหน่งโฟลเดอร์บนเครื่องให้ครบ");
   let resolved: string;
-  try { resolved = fs.realpathSync(directory); } catch { throw new AppError("ไม่พบโฟลเดอร์นี้", 404); }
+  // These are user-selected runtime paths, never build-time assets. In
+  // particular, do not traverse live browser profiles when this repo is open.
+  try { resolved = fs.realpathSync(/* turbopackIgnore: true */ directory); } catch { throw new AppError("ไม่พบโฟลเดอร์นี้", 404); }
   const suffix = resolved.slice(path.parse(resolved).root.length);
   if (!fs.statSync(resolved).isDirectory() || (!browse && !suffix) || within(DATA, resolved)
     || (suffix && suffix.split(path.sep).some(name => !allowedName(name)))) {
@@ -58,7 +60,7 @@ export function browseCodeFolders(directory = homedir()): CodeFolderListing {
   const selectable = current !== path.parse(current).root;
   let entries: fs.Dirent[];
   try {
-    entries = fs.readdirSync(current, { withFileTypes: true });
+    entries = fs.readdirSync(/* turbopackIgnore: true */ current, { withFileTypes: true });
   } catch {
     throw new AppError("อ่านรายการโฟลเดอร์นี้ไม่ได้ ลองเลือกตำแหน่งอื่น", 403);
   }
@@ -92,7 +94,7 @@ export function resolveEntry(project: CodeProject, relative: string, create = fa
       if (create && index === segments.length - 1) return cursor;
       throw new AppError("ไม่พบไฟล์หรือโฟลเดอร์นี้", 404);
     }
-    const real = fs.realpathSync(cursor);
+    const real = fs.realpathSync(/* turbopackIgnore: true */ cursor);
     if (stats.isSymbolicLink() || !within(project.directory, real) || path.relative(real, cursor) !== "") {
       throw new AppError("เปิดได้เฉพาะไฟล์ในโฟลเดอร์โปรเจกต์", 403);
     }
@@ -103,7 +105,7 @@ export function resolveEntry(project: CodeProject, relative: string, create = fa
 export function listCodeEntries(project: CodeProject, folder: string): CodeEntry[] {
   const target = resolveEntry(project, folder);
   if (!fs.statSync(target).isDirectory()) throw new AppError("เลือกโฟลเดอร์เพื่อดูรายการไฟล์");
-  return fs.readdirSync(target, { withFileTypes: true })
+  return fs.readdirSync(/* turbopackIgnore: true */ target, { withFileTypes: true })
     .filter(entry => allowedName(entry.name) && (entry.isDirectory() || entry.isFile()))
     .map(entry => ({ name: entry.name, path: folder ? folder + "/" + entry.name : entry.name, kind: entry.isDirectory() ? "folder" as const : "file" as const }))
     .sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name, undefined, { numeric: true }) : a.kind === "folder" ? -1 : 1);

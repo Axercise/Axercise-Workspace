@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { spawn, type IPty } from "node-pty";
 import { AppError } from "./http";
 import type { CodeProject } from "../lib/code-project";
+import { codeCodexEnvironment } from "./code-codex";
 
 type TerminalSession = {
   id: string;
@@ -41,6 +42,7 @@ export function createTerminal(project: CodeProject, mode: "cmd" | "resume", col
   // from the PTY name, so advertise the capabilities of xterm.js explicitly.
   env.TERM = "xterm-256color";
   env.COLORTERM = "truecolor";
+  codeCodexEnvironment(project.id, env);
   let pty: IPty;
   try {
     pty = spawn(shell, ["/D", "/K", mode === "resume" ? "chcp 65001>nul & codex resume" : "chcp 65001>nul"], {

@@ -36,10 +36,14 @@ function ensureWeb() {
   const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
   start("web", process.execPath, [nextBin, fs.existsSync(path.join(root, ".next", "BUILD_ID")) ? "start" : "dev", "--hostname", "127.0.0.1", "--port", "3210"], root, { ...process.env, AXERCISE_ROOT: root, AXERCISE_MANAGED: "1", AXERCISE_INSTANCE_ID: instanceId, AXERCISE_CONTROLLER_PID: String(process.pid), NEXT_TELEMETRY_DISABLED: "1" });
 }
+function ensureBrowser() {
+  if (children.has("browser") || (retry.get("browser") || 0) > Date.now()) return;
+  start("browser", process.execPath, [path.join(root, "bin", "browser-service.mjs")], root, { ...process.env, AXERCISE_ROOT: root });
+}
 function reconcile() {
-  if (stopping) return; ensureWeb();
+  if (stopping) return; ensureWeb(); ensureBrowser();
   const c = readConfig(); const next = JSON.stringify([c.defaultProvider, c.defaultModel, c.openrouterKey, c.aiProviders, c.discord, c.hermesPath, c.approvalMode]);
-  if (next !== fingerprint) { provision(); fingerprint = next; for (const [name, proc] of children) if (name !== "web") { terminate(proc); retry.delete(name); } }
+  if (next !== fingerprint) { provision(); fingerprint = next; for (const [name, proc] of children) if (name !== "web" && name !== "browser") { terminate(proc); retry.delete(name); } }
   let hermes; try { hermes = findHermes(); } catch { return; }
   for (const agent of agents) {
     const home = path.join(dataDir, "hermes", agent.id);

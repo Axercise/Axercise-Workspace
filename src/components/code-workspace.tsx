@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitBranch, GitCompareArrows, Loader2, PictureInPicture2, Radio, Save, Sparkles, Terminal, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitBranch, GitCompareArrows, Globe, Loader2, PictureInPicture2, Radio, Save, Sparkles, Terminal, X } from "lucide-react";
 import { api } from "@/lib/client";
 import type { CodeEntry, CodeFile, CodeFolderListing, CodeProject, CodeVersion } from "@/lib/code-project";
 import { AppMenu, WorkspaceBack } from "./app-menu";
 import { CodeEditor } from "./code-editor";
 import { CodeFollow } from "./code-follow";
 import { CodeGit } from "./code-git";
+import { CodeBrowser } from "./code-browser";
 import { CodeAfk } from "./code-afk";
 import { TerminalDock } from "./terminal-dock";
 import { CodeResizeHandle, useCodePanelSize } from "./code-resize";
@@ -156,6 +157,9 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
+  const [browserOpen, setBrowserOpen] = useState(false);
+  const [browserWidth, setBrowserWidth] = useCodePanelSize("axercise.code.browserWidth");
+  const browserContainer = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(false);
   const [followPath, setFollowPath] = useState("");
   const [followInitialFile, setFollowInitialFile] = useState("");
@@ -364,7 +368,9 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
       bounds={() => ({ min: 110, max: Math.max(110, Math.min(650, (layout.current?.clientWidth || window.innerWidth) - 320)) })}
       onChange={setExplorerWidth} />
     <section className="code-main" aria-label="ตัวแก้โค้ด">
-      <div className="code-project-actions"><Button variant="secondary" size="sm" onClick={() => setGitOpen(true)}><GitBranch size={15} />Git / Versions</Button><Button variant="secondary" size="sm" aria-expanded={terminalPanel === "visible"} onClick={() => setTerminalPanel(value => value === "visible" ? "hidden" : "visible")}><Terminal size={16} />Terminal</Button><Button variant={following ? "default" : "secondary"} size="sm" aria-pressed={following} onClick={() => void run(toggleFollow)}><Radio size={15} />{following ? "ปิดติดตาม AI" : "ติดตาม AI"}</Button></div>
+      <div className="code-project-actions"><Button variant="secondary" size="sm" onClick={() => setGitOpen(true)}><GitBranch size={15} />Git / Versions</Button><Button variant="secondary" size="sm" aria-expanded={terminalPanel === "visible"} onClick={() => setTerminalPanel(value => value === "visible" ? "hidden" : "visible")}><Terminal size={16} />Terminal</Button><Button variant={following ? "default" : "secondary"} size="sm" aria-pressed={following} onClick={() => void run(toggleFollow)}><Radio size={15} />{following ? "ปิดติดตาม AI" : "ติดตาม AI"}</Button><Button variant={browserOpen ? "default" : "secondary"} size="sm" aria-expanded={browserOpen} onClick={() => setBrowserOpen(value => !value)}><Globe size={15} />Browser</Button></div>
+      <div className="code-editor-browser">
+      <div className="code-editing-area">
       {following && <CodeFollow project={project.id} initialFile={followInitialFile} requestedFile={followRequest} onFileChange={setFollowPath} />}
       {!following && tabs.length > 0 && <div className="code-tabs" role="group" aria-label="ไฟล์ที่เปิด">
         {tabs.map(item => <div key={item.path} className={item.path === selected ? "selected" : ""}>
@@ -411,6 +417,12 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
         {(suggested || comparison) && <div className="code-diff-labels"><span>{suggested ? "ก่อนแก้" : comparison?.title}</span><span>{suggested ? "ข้อเสนอจาก Developer" : "โค้ดปัจจุบัน"}</span></div>}
         <CodeEditor key={tab.path} path={tab.path} value={suggested?.content ?? tab.draft} original={suggested?.before ?? comparison?.original} readOnly={!!suggested} onChange={value => { if (!suggested) updateDraft(tab.path, value); }} />
       </> : <div className="code-empty"><FileCode2 size={34} /><p>{selected ? "กำลังเปิดไฟล์ หรือไฟล์นี้เปิดไม่ได้" : floating ? "ขยายกลับหน้า Code เพื่อเลือกไฟล์" : "เลือกไฟล์จากรายการทางซ้าย"}</p></div>)}
+      </div>
+      {browserOpen && <><CodeResizeHandle label="ปรับความกว้าง Browser" axis="width" reverse
+        measure={() => browserContainer.current?.getBoundingClientRect().width || 480}
+        bounds={() => ({ min: 280, max: Math.max(280, (layout.current?.clientWidth || 1000) * .75) })}
+        onChange={setBrowserWidth} /><div className="code-browser-container" ref={browserContainer} style={browserWidth === undefined ? undefined : { "--code-browser-width": `${browserWidth}px` } as CSSProperties}><CodeBrowser project={project.id} onClose={() => setBrowserOpen(false)} /></div></>}
+      </div>
       {floating && floatingView === "terminal" && terminalPanel === "closed" && <div className="code-terminal-reopen code-empty"><Terminal size={28} /><Button size="sm" onClick={() => setTerminalPanel("visible")}>เปิด Terminal</Button></div>}
       {terminalPanel !== "closed" && <TerminalDock project={project.id} hidden={terminalPanel === "hidden" || (floating && floatingView === "code")} onClose={() => setTerminalPanel("closed")} />}
       <div className="code-status" role="status">{message || (unsaved ? "มีไฟล์ที่ยังไม่เซฟ" : project.directory)}</div>
