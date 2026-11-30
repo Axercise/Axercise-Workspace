@@ -1,4 +1,4 @@
-.code-project-actions { display: flex; justify-content: flex-end; padding: 5px 12px; border-bottom: 1px solid #454545; background: #242424; }
+.code-project-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex-shrink: 0; padding: 7px 12px; border-bottom: 1px solid #454545; background: #242424; }
 .code-terminal-dock {
   display: flex; flex-direction: column; flex: 0 0 auto;
   height: clamp(260px, 40dvh, 500px); max-height: max(150px, calc(100% - 130px));

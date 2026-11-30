@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitCompareArrows, Loader2, PictureInPicture2, Save, Sparkles, Terminal, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitCompareArrows, Loader2, PictureInPicture2, Radio, Save, Sparkles, Terminal, X } from "lucide-react";
 import { api } from "@/lib/client";
 import type { CodeEntry, CodeFile, CodeFolderListing, CodeProject, CodeVersion } from "@/lib/code-project";
 import { AppMenu, WorkspaceBack } from "./app-menu";
 import { CodeEditor } from "./code-editor";
+import { CodeFollow } from "./code-follow";
 import { CodeAfk } from "./code-afk";
 import { TerminalDock } from "./terminal-dock";
 import { CodeResizeHandle, useCodePanelSize } from "./code-resize";
@@ -153,6 +154,10 @@ function ProjectEditor({ project, floating, floatingView, onEditState }: { proje
   const [aiOpen, setAiOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [followPath, setFollowPath] = useState("");
+  const [followInitialFile, setFollowInitialFile] = useState("");
+  const [followRequest, setFollowRequest] = useState<{ path: string; token: number }>();
   const [creating, setCreating] = useState<CodeEntry["kind"]>();
   const [entryName, setEntryName] = useState("");
   const [message, setMessage] = useState("");
@@ -193,10 +198,16 @@ function ProjectEditor({ project, floating, floatingView, onEditState }: { proje
   }
 
   async function openFile(file: string) {
+    if (following) { setFollowRequest({ path: file, token: Date.now() }); return; }
     select(file);
-    if (tabs.some(item => item.path === file)) return;
+    if (tabs.some(item => item.path === file && dirty(item))) return;
     const result = await get<CodeFile>("file", project.id, file);
-    setTabs(items => items.some(item => item.path === file) ? items : [...items, { ...result, draft: result.content }]);
+    setTabs(items => {
+      const existing = items.find(item => item.path === file);
+      if (existing && dirty(existing)) return items;
+      liveDrafts.current.delete(file);
+      return existing ? items.map(item => item.path === file ? { ...result, draft: result.content } : item) : [...items, { ...result, draft: result.content }];
+    });
   }
 
   function closeFile(file: Tab) {
@@ -208,7 +219,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState }: { proje
   }
 
   async function save() {
-    if (!tab || saving || suggested) return;
+    if (!tab || saving || suggested || following) return;
     const draft = liveDrafts.current.get(tab.path) ?? tab.draft;
     if (draft === tab.content) return;
     setSaving(true);
@@ -269,9 +280,34 @@ function ProjectEditor({ project, floating, floatingView, onEditState }: { proje
     setTabs(items => items.map(item => item.path === file ? { ...item, draft } : item));
   }
 
+  async function toggleFollow() {
+    if (!following) { setFollowInitialFile(selected); setFollowRequest(undefined); setFollowPath(selected); setFollowing(true); return; }
+    setFollowing(false);
+    if (!followPath) return;
+    select(followPath);
+    // Restore the ordinary editor without touching an unsaved draft. A clean
+    // tab can adopt the latest disk revision after the live preview closes.
+    if (tabs.some(item => item.path === followPath && dirty(item))) return;
+    const file = await get<CodeFile>("file", project.id, followPath);
+    setTabs(items => {
+      const existing = items.find(item => item.path === file.path);
+      if (existing && dirty(existing)) return items;
+      liveDrafts.current.delete(file.path);
+      return existing ? items.map(item => item.path === file.path ? { ...file, draft: file.content } : item) : [...items, { ...file, draft: file.content }];
+    });
+  }
+
+  useEffect(() => {
+    if (!following || !followPath) return;
+    const parts = followPath.split("/").slice(0, -1);
+    const parents = parts.map((_, index) => parts.slice(0, index + 1).join("/"));
+    setExpanded(value => new Set([...value, ...parents]));
+    void Promise.all(["", ...parents].map(loadFolder)).catch(() => {});
+  }, [following, followPath, project.id]);
+
   function rows(target: string, depth: number) {
     return tree[target]?.map(entry => <div key={entry.path}>
-      <button className={`code-tree-row${entry.path === selected || entry.path === folder ? " selected" : ""}`}
+      <button className={`code-tree-row${entry.path === (following ? followPath : selected) || entry.path === folder ? " selected" : ""}`}
         style={{ paddingLeft: 10 + depth * 15 }} title={entry.path}
         aria-expanded={entry.kind === "folder" ? expanded.has(entry.path) : undefined}
         onClick={() => void run(async () => {
@@ -311,14 +347,15 @@ function ProjectEditor({ project, floating, floatingView, onEditState }: { proje
       bounds={() => ({ min: 110, max: Math.max(110, Math.min(650, (layout.current?.clientWidth || window.innerWidth) - 320)) })}
       onChange={setExplorerWidth} />
     <section className="code-main" aria-label="ตัวแก้โค้ด">
-      <div className="code-project-actions"><Button variant="secondary" size="sm" aria-expanded={terminalPanel === "visible"} onClick={() => setTerminalPanel(value => value === "visible" ? "hidden" : "visible")}><Terminal size={16} />Terminal</Button></div>
-      {tabs.length > 0 && <div className="code-tabs" role="group" aria-label="ไฟล์ที่เปิด">
+      <div className="code-project-actions"><Button variant="secondary" size="sm" aria-expanded={terminalPanel === "visible"} onClick={() => setTerminalPanel(value => value === "visible" ? "hidden" : "visible")}><Terminal size={16} />Terminal</Button><Button variant={following ? "default" : "secondary"} size="sm" aria-pressed={following} onClick={() => void run(toggleFollow)}><Radio size={15} />{following ? "ปิดติดตาม AI" : "ติดตาม AI"}</Button></div>
+      {following && <CodeFollow project={project.id} initialFile={followInitialFile} requestedFile={followRequest} onFileChange={setFollowPath} />}
+      {!following && tabs.length > 0 && <div className="code-tabs" role="group" aria-label="ไฟล์ที่เปิด">
         {tabs.map(item => <div key={item.path} className={item.path === selected ? "selected" : ""}>
-          <button title={item.path} aria-pressed={item.path === selected} onClick={() => select(item.path)}>{dirty(item) ? "● " : ""}{nameOf(item.path)}</button>
+          <button title={item.path} aria-pressed={item.path === selected} onClick={() => void run(() => openFile(item.path))}>{dirty(item) ? "● " : ""}{nameOf(item.path)}</button>
           <button title="ปิดแท็บ" aria-label={"ปิด " + nameOf(item.path)} onClick={() => closeFile(item)}><X size={14} /></button>
         </div>)}
       </div>}
-      {tab ? <>
+      {!following && (tab ? <>
         <div className="code-tools">
           <span title={tab.path}>{tab.path}</span>
           <Button size="sm" disabled={saving || !dirty(tab) || !!suggested} onClick={() => void save()}><Save size={15} />เซฟ <kbd>Ctrl+S</kbd></Button>
@@ -356,7 +393,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState }: { proje
         </div>}
         {(suggested || comparison) && <div className="code-diff-labels"><span>{suggested ? "ก่อนแก้" : comparison?.title}</span><span>{suggested ? "ข้อเสนอจาก Developer" : "โค้ดปัจจุบัน"}</span></div>}
         <CodeEditor key={tab.path} path={tab.path} value={suggested?.content ?? tab.draft} original={suggested?.before ?? comparison?.original} readOnly={!!suggested} onChange={value => { if (!suggested) updateDraft(tab.path, value); }} />
-      </> : <div className="code-empty"><FileCode2 size={34} /><p>{selected ? "กำลังเปิดไฟล์ หรือไฟล์นี้เปิดไม่ได้" : floating ? "ขยายกลับหน้า Code เพื่อเลือกไฟล์" : "เลือกไฟล์จากรายการทางซ้าย"}</p></div>}
+      </> : <div className="code-empty"><FileCode2 size={34} /><p>{selected ? "กำลังเปิดไฟล์ หรือไฟล์นี้เปิดไม่ได้" : floating ? "ขยายกลับหน้า Code เพื่อเลือกไฟล์" : "เลือกไฟล์จากรายการทางซ้าย"}</p></div>)}
       {floating && floatingView === "terminal" && terminalPanel === "closed" && <div className="code-terminal-reopen code-empty"><Terminal size={28} /><Button size="sm" onClick={() => setTerminalPanel("visible")}>เปิด Terminal</Button></div>}
       {terminalPanel !== "closed" && <TerminalDock project={project.id} hidden={terminalPanel === "hidden" || (floating && floatingView === "code")} onClose={() => setTerminalPanel("closed")} />}
       <div className="code-status" role="status">{message || (unsaved ? "มีไฟล์ที่ยังไม่เซฟ" : project.directory)}</div>
