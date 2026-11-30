@@ -16,7 +16,7 @@ const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const privateNames = /^(?:\.git|\.axercise|node_modules|\.next|\.venv|\.ssh|\.aws|\.npmrc|\.netrc|auth\.json|credentials\.json|tokens?\.json|client_secret.*\.json)$/i;
 const privateFiles = /(?:\.(?:pem|key|p12|pfx|sqlite3?|db|exe|dll|zip)$|^\.env(?:\.|$))/i;
 
-function allowedName(name: string) {
+export function allowedName(name: string) {
   return !!name && !/[<>:"|?*\\/\u0000-\u001f]/.test(name) && !/[. ]$/.test(name)
     && !/^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)/i.test(name)
     && !privateNames.test(name) && (name === ".env.example" || !privateFiles.test(name));
@@ -80,7 +80,7 @@ export function projectById(id: string) {
   return project;
 }
 
-function resolveEntry(project: CodeProject, relative: string, create = false) {
+export function resolveEntry(project: CodeProject, relative: string, create = false) {
   if (!relative && !create) return project.directory;
   const segments = relative.split("/");
   if (segments.some(name => !allowedName(name))) throw new AppError("ไม่สามารถเปิดตำแหน่งไฟล์นี้ได้", 403);

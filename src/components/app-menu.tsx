@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { DropdownMenu } from "radix-ui";
-import { ArrowLeft, ArrowUpRight, BookOpen, Bookmark, Brain, CalendarDays, Check, ChevronUp, Code2, LayoutDashboard, ListTodo, Menu, Settings2, Sunrise } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Bell, BookOpen, Bookmark, Brain, CalendarDays, Check, ChevronUp, Code2, LayoutDashboard, ListTodo, Menu, Settings2, Sunrise } from "lucide-react";
 import { api } from "@/lib/client";
 import type { BriefingFeed } from "@/lib/briefings";
 
@@ -43,6 +43,7 @@ export function AppMenu({ current, disabled = false, compact = false, drafts = 0
       <DropdownMenu.Separator className="app-menu-separator" /><DropdownMenu.Label className="app-menu-section-label">เครื่องมือด่วน</DropdownMenu.Label>
       {quickItem("brain", "Brain Dump", Brain, onPanel ? "Ctrl B" : undefined)}{quickItem("tasks", "To-do / Eisenhower", ListTodo)}{quickItem("calendar", "ปฏิทิน", CalendarDays)}
       <DropdownMenu.Separator className="app-menu-separator" />{quickItem("settings", "ตั้งค่าและการเชื่อมต่อ", Settings2)}
+      <DropdownMenu.Item className="app-menu-quick" onSelect={() => window.dispatchEvent(new Event("axercise:utility-dock"))}><Bell size={18} /><span>แสดง / ซ่อนปุ่มสถานะ</span></DropdownMenu.Item>
       <DropdownMenu.Arrow className="app-menu-arrow" width={16} height={8} />
     </DropdownMenu.Content></DropdownMenu.Portal>
   </DropdownMenu.Root>;

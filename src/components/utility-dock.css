@@ -1,0 +1,12 @@
+.utility-dock { position: fixed; right: 16px; bottom: 18px; z-index: 40; padding: 5px; background: #262626ed; border: 1px solid #ffffff25; border-radius: 13px; box-shadow: 0 6px 25px #0007; }
+.utility-dock-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; color: #bbb; }
+.utility-dock-controls button { display: inline-flex; align-items: center; justify-content: center; padding: 3px; border-radius: 5px; }
+.utility-dock-controls button:hover { background: #ffffff14; color: #fff; }
+.utility-dock-grip { gap: 4px; cursor: grab; touch-action: none; user-select: none; font-size: 11px; }
+.utility-dock[data-dragging] { box-shadow: 0 10px 32px #0009, 0 0 15px #ffffff0d; }
+.utility-dock[data-dragging] .utility-dock-grip { cursor: grabbing; }
+.utility-dock-actions { display: flex; align-items: center; gap: 8px; }
+.utility-dock :is(.notification-launcher, .health-launcher) { position: relative; right: auto; bottom: auto; width: 42px; height: 42px; border-radius: 10px; box-shadow: none; }
+.utility-dock[data-hidden="true"], .utility-dock[data-hidden="true"] .utility-dock-actions { display: contents; }
+.utility-dock[data-hidden="true"] :is(.utility-dock-controls, .notification-launcher, .health-launcher) { display: none; }
+.utility-dock button:focus-visible { outline: 2px solid #eee; outline-offset: 2px; }
