@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { assignmentPending, type LearningState } from "../lib/learning";
 import type { CalendarEvent, Task } from "../lib/types";
 import type { ReminderCandidate, ReminderGroup, ReminderState, Reminder, ScheduledDraft } from "../lib/reminders";
+import { studyReminderCandidates } from "../lib/study-discipline";
 
 export const MINUTE = 60000;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 24);
@@ -9,7 +10,7 @@ export function newReminderState(): ReminderState { return { version: 1, setting
 export function scheduledTime(value: string, hour = "23:59") { return Date.parse(value.length === 10 ? `${value}T${hour}:00+07:00` : value); }
 
 export function collectReminderCandidates(learning: LearningState, tasks: Task[] | undefined, events: CalendarEvent[] | undefined, now: number, drafts: ScheduledDraft[] = []): ReminderCandidate[] {
-  const result: ReminderCandidate[] = [], suppressed = new Set<string>();
+  const result: ReminderCandidate[] = studyReminderCandidates(learning, now), suppressed = new Set<string>();
   const activeCourses = new Set(learning.records.courses.filter(c => !c.archived && learning.records.terms.some(t => t.id === c.termId && !t.archived)).map(c => c.id));
   const courseName = (id: string) => { const c = learning.records.courses.find(c => c.id === id); return c?.code || c?.title || "การเรียน"; };
   const add = (candidate: ReminderCandidate) => { if (Number.isFinite(candidate.dueAt)) result.push(candidate); };
@@ -96,12 +97,21 @@ export function reconcileReminders(state: ReminderState, candidates: ReminderCan
 
 export function reminderSlot(reminder: Reminder, now: number, repeatMinutes: number): string | null {
   if (reminder.status !== "pending" || (reminder.expiresAt && reminder.expiresAt <= now)) return null;
+  repeatMinutes = reminder.repeatMinutes ?? repeatMinutes;
   if (reminder.kind === "focus" && now < reminder.dueAt) return null;
   if (reminder.snoozedUntil) {
     if (now < reminder.snoozedUntil) return null;
     return `snooze:${reminder.snoozedUntil}:${Math.floor((now - reminder.snoozedUntil) / (repeatMinutes * MINUTE))}`;
   }
-  if (now < reminder.dueAt - 30 * MINUTE) return null;
+  if (reminder.beforeMinutes !== undefined) {
+    if (now < reminder.dueAt - reminder.beforeMinutes * MINUTE) return null;
+    return now >= reminder.dueAt ? `due:${Math.floor((now - reminder.dueAt) / (repeatMinutes * MINUTE))}` : `before:${reminder.beforeMinutes}`;
+  }
+  if (now < reminder.dueAt - 30 * MINUTE) {
+    const academicDeadline = reminder.aliases.some(a => a.startsWith("assignment:") || a.startsWith("assessment:"));
+    const early = academicDeadline ? [180, 1440, 10080].find(offset => now >= reminder.dueAt - offset * MINUTE) : undefined;
+    return early ? `early:${early}` : null;
+  }
   if (now >= reminder.dueAt) return `due:${Math.floor((now - reminder.dueAt) / (repeatMinutes * MINUTE))}`;
   return now >= reminder.dueAt - 5 * MINUTE ? "before:5" : now >= reminder.dueAt - 15 * MINUTE ? "before:15" : "before:30";
 }

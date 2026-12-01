@@ -5,6 +5,7 @@ import { z } from "zod";
 import { DATA, atomicJSON } from "./store";
 import { AppError } from "./http";
 import { kinds, learningSchemas, type LearningState, type LearningKind, type LearningRecords, type LearningRecord } from "../lib/learning";
+import { defaultDiscipline, studyDisciplineSchema } from "../lib/study-discipline";
 
 export const LEARNING = path.join(DATA, "learning");
 export const ASSETS = path.join(LEARNING, "files");
@@ -12,7 +13,7 @@ export const TEXTS = path.join(LEARNING, "text");
 const statePath = path.join(LEARNING, "catalog.json");
 export const hash = (value: unknown) => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
 export function emptyLearning(): LearningState {
-  return { version: 1, revision: 0, updatedAt: new Date().toISOString(), sync: { lastAt: null, items: {}, error: "" }, records: { terms: [], courses: [], documents: [], assignments: [], assessments: [], notes: [], sets: [], focus: [], plans: [] } };
+  return { version: 1, revision: 0, updatedAt: new Date().toISOString(), discipline: defaultDiscipline(), sync: { lastAt: null, items: {}, error: "" }, records: { terms: [], courses: [], documents: [], assignments: [], assessments: [], notes: [], sets: [], focus: [], plans: [] } };
 }
 export function readLearning(): LearningState {
   if (!fs.existsSync(statePath)) return emptyLearning();
@@ -32,6 +33,20 @@ export function validateLearning(raw: unknown): LearningState {
   const versions = new Set<string>();
   for (const d of s.records.documents) for (const v of d.versions) { if (versions.has(v.id)) throw new Error("Duplicate file version ID"); versions.add(v.id); }
   for (const k of kinds) for (const item of s.records[k]) validateReferences(s, k, item);
+  s.discipline = studyDisciplineSchema.parse(s.discipline ?? {});
+  const routineIds = new Set<string>(), checkInKeys = new Set<string>(), checkInIds = new Set<string>(), dates = new Set<string>();
+  for (const r of s.discipline.routines) { record(s, "courses", r.courseId); if (routineIds.has(r.id)) throw new Error("Duplicate study routine"); routineIds.add(r.id); }
+  for (const c of s.discipline.checkIns) {
+    record(s, "courses", c.courseId);
+    if (c.assignmentId && record(s, "assignments", c.assignmentId).courseId !== c.courseId) throw new Error("Study assignment belongs to another course");
+    const routine = s.discipline.routines.find(r => r.id === c.routineId);
+    if (c.routineId && (!routine || routine.courseId !== c.courseId)) throw new Error("Invalid study routine reference");
+    const key = c.routineId ? `${c.routineId}:${c.date}` : c.id;
+    if (checkInKeys.has(key) || checkInIds.has(c.id)) throw new Error("Duplicate study check-in"); checkInKeys.add(key); checkInIds.add(c.id);
+  }
+  for (const day of s.discipline.days) { if (dates.has(day.date)) throw new Error("Duplicate study day"); dates.add(day.date); }
+  // Focus history can arrive through Notion without this machine's local schedule.
+  for (const f of s.records.focus) if (f.checkInId) { const c = s.discipline.checkIns.find(c => c.id === f.checkInId); if (c && c.courseId !== f.courseId) throw new Error("Invalid focus check-in reference"); }
   return s;
 }
 export function changeLearning<T>(fn: (state: LearningState) => T): T {
@@ -69,6 +84,15 @@ export function validateReferences(state: LearningState, kind: LearningKind, ite
   }
   if (kind === "focus" && !(item as LearningRecords["focus"]).endedAt && state.records.focus.some(f => f.id !== item.id && !f.endedAt && !f.archived) && !item.archived) throw new AppError("มีรอบอ่านหนังสือที่ยังไม่จบอยู่แล้ว", 409);
   if (kind === "focus") { const f = item as LearningRecords["focus"]; if ((f.endedAt && Date.parse(f.endedAt) < Date.parse(f.startedAt)) || (f.pausedAt && Date.parse(f.pausedAt) < Date.parse(f.startedAt))) throw new AppError("เวลารอบอ่านไม่ถูกต้อง"); }
+  if (kind === "focus") {
+    const f = item as LearningRecords["focus"]; let end = Date.parse(f.startedAt);
+    for (const [index, segment] of f.segments.entries()) {
+      const start = Date.parse(segment.start), finish = segment.end ? Date.parse(segment.end) : null;
+      if (start < end || (finish !== null && finish < start) || (f.endedAt && (finish === null || finish > Date.parse(f.endedAt))) || (finish === null && (index !== f.segments.length - 1 || !!f.pausedAt))) throw new AppError("ช่วงเวลาที่จับไม่ถูกต้อง");
+      end = finish ?? start;
+    }
+    if (f.endedAt && f.pausedMs > Date.parse(f.endedAt) - Date.parse(f.startedAt)) throw new AppError("เวลาพักมากกว่าเวลารอบเรียน");
+  }
   if (kind === "notes" || kind === "sets") {
     const withSources = item as LearningRecords["notes"] | LearningRecords["sets"];
     for (const source of withSources.sources) { const d = record(state, "documents", source.documentId); if (d.courseId !== withSources.courseId || !d.versions.some(v => v.id === source.versionId)) throw new AppError("แหล่งอ้างอิงต้องอยู่ในรายวิชาและเวอร์ชันที่ระบุ"); }

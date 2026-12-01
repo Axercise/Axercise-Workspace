@@ -6,9 +6,10 @@ import { AppError } from "./http";
 import { atomicJSON } from "./store";
 import { kinds, type LearningState, type LearningRecord } from "../lib/learning";
 import { LEARNING, readLearning, validateLearning, changeLearning, fileLocation, ASSETS, TEXTS, hash } from "./learning-store";
+import { defaultDiscipline, disciplineOf } from "../lib/study-discipline";
 
 export const BACKUP_LIMIT = 256 * 1024 * 1024;
-type Manifest = { format: "axercise-learning"; version: 1; createdAt: string; files: { name: string; size: number; sha256: string }[] };
+type Manifest = { format: "axercise-learning"; version: 1; studyVersion?: 1; courseId?: string; createdAt: string; files: { name: string; size: number; sha256: string }[] };
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 function selectedState(courseId?: string) {
   const state = structuredClone(readLearning());
@@ -19,6 +20,7 @@ function selectedState(courseId?: string) {
     for (const kind of kinds.filter(k => k !== "terms" && k !== "courses")) state.records[kind] = (state.records[kind] as LearningRecord[]).filter(r => "courseId" in r && r.courseId === courseId) as never;
     const ids = new Set(kinds.flatMap(k => state.records[k].map(r => r.id)));
     state.sync.items = Object.fromEntries(Object.entries(state.sync.items).filter(([id]) => ids.has(id)));
+    const d = disciplineOf(state); d.routines = d.routines.filter(r => r.courseId === courseId); d.checkIns = d.checkIns.filter(c => c.courseId === courseId); d.days = []; d.breakUntil = null; state.discipline = d;
   }
   return state;
 }
@@ -32,7 +34,7 @@ export function exportLearning(courseId?: string) {
     if (fs.existsSync(fileLocation(v.id, true))) { const text = fs.readFileSync(fileLocation(v.id, true)); files[`text/${v.id}.json`] = text; bytes += text.length; }
     if (bytes > BACKUP_LIMIT) throw new AppError("ชุดสำรองใหญ่เกิน 256 MB กรุณาสำรองแยกรายวิชา", 413);
   }
-  const manifest: Manifest = { format: "axercise-learning", version: 1, createdAt: new Date().toISOString(), files: Object.entries(files).map(([name, data]) => ({ name, size: data.length, sha256: sha(data) })) };
+  const manifest: Manifest = { format: "axercise-learning", version: 1, studyVersion: 1, ...(courseId ? { courseId } : {}), createdAt: new Date().toISOString(), files: Object.entries(files).map(([name, data]) => ({ name, size: data.length, sha256: sha(data) })) };
   files["manifest.json"] = strToU8(JSON.stringify(manifest));
   return zipSync(files, { level: 1 });
 }
@@ -71,8 +73,15 @@ export function validateBackup(bytes: Uint8Array) {
   for (const name of Object.keys(files)) if ((name.startsWith("files/") || name.startsWith("text/")) && !versions.has(name.split("/")[1].replace(/\.json$/, ""))) throw new AppError("พบไฟล์ที่ไม่ได้ผูกกับเอกสารในแคตตาล็อก");
   return { incoming, files, manifest };
 }
-function conflicts(incoming: LearningState, local: LearningState) {
-  return kinds.flatMap(kind => incoming.records[kind].flatMap(item => { const current = (local.records[kind] as LearningRecord[]).find(r => r.id === item.id); return current && hash(current) !== hash(item) ? [{ id: item.id, kind, title: item.title }] : []; }));
+function conflicts(incoming: LearningState, local: LearningState, includeStudySettings = false) {
+  const result = kinds.flatMap(kind => incoming.records[kind].flatMap(item => { const current = (local.records[kind] as LearningRecord[]).find(r => r.id === item.id); return current && hash(current) !== hash(item) ? [{ id: item.id, kind: kind as string, title: item.title }] : []; }));
+  const d = disciplineOf(incoming), old = disciplineOf(local);
+  if (includeStudySettings && hash(d.settings) !== hash(old.settings)) result.push({ id: "study-settings", kind: "discipline", title: "เป้าหมายและการแจ้งเตือนการเรียน" });
+  for (const kind of ["routines", "checkIns", "days"] as const) for (const item of d[kind]) {
+    const key = "id" in item ? item.id : item.date, current = old[kind].find(r => ("id" in r ? r.id : r.date) === key);
+    if (current && hash(current) !== hash(item)) result.push({ id: key, kind: "discipline", title: "title" in item ? item.title : `เช็กอินวันที่ ${item.date}` });
+  }
+  return result;
 }
 function repairList(incoming: LearningState) {
   const result: { id: string; name: string; reason: "missing" | "corrupt" }[] = [];
@@ -84,13 +93,13 @@ export function previewRestore(bytes: Uint8Array) {
   const staging = path.join(LEARNING, "restore"); fs.mkdirSync(staging, { recursive: true });
   fs.writeFileSync(path.join(staging, `${stageId}.zip`), bytes, { flag: "wx", mode: 0o600 });
   atomicJSON(path.join(staging, `${stageId}.json`), { revision: local.revision, at: Date.now() });
-  return { stageId, createdAt: manifest.createdAt, files: incoming.records.documents.filter(d => !d.deletedAt).reduce((n, d) => n + d.versions.length, 0), counts: Object.fromEntries(kinds.map(k => [k, incoming.records[k].length])), conflicts: conflicts(incoming, local), repairs: repairList(incoming) };
+  return { stageId, createdAt: manifest.createdAt, files: incoming.records.documents.filter(d => !d.deletedAt).reduce((n, d) => n + d.versions.length, 0), counts: { ...Object.fromEntries(kinds.map(k => [k, incoming.records[k].length])), studyRoutines: disciplineOf(incoming).routines.length, studyCheckIns: disciplineOf(incoming).checkIns.length, studyDays: disciplineOf(incoming).days.length }, conflicts: conflicts(incoming, local, manifest.studyVersion === 1 && !manifest.courseId), repairs: repairList(incoming) };
 }
 export function applyRestore(stageId: string, strategy: "keep" | "backup") {
   if (!/^[a-f0-9-]{36}$/.test(stageId)) throw new AppError("รหัสชุดนำเข้าไม่ถูกต้อง");
   const prefix = path.join(LEARNING, "restore", stageId), meta = JSON.parse(fs.readFileSync(`${prefix}.json`, "utf8"));
   if (Date.now() - meta.at > 3600000) throw new AppError("ตัวอย่างนำเข้าหมดอายุ กรุณาเลือก ZIP ใหม่", 409);
-  const { incoming, files } = validateBackup(fs.readFileSync(`${prefix}.zip`)), local = readLearning();
+  const { incoming, files, manifest } = validateBackup(fs.readFileSync(`${prefix}.zip`)), local = readLearning();
   if (local.revision !== meta.revision) throw new AppError("ข้อมูลบนเครื่องเปลี่ยนหลังดูตัวอย่าง กรุณาเลือก ZIP เพื่อตรวจใหม่", 409);
   const merged = structuredClone(local);
   for (const kind of kinds) for (const item of incoming.records[kind]) {
@@ -99,6 +108,15 @@ export function applyRestore(stageId: string, strategy: "keep" | "backup") {
     if (!merged.sync.items[item.id] && incoming.sync.items[item.id]) merged.sync.items[item.id] = incoming.sync.items[item.id];
   }
   for (const d of merged.records.documents) if (!d.deletedAt && local.records.documents.some(old => old.id === d.id && old.deletedAt)) { delete merged.sync.items[d.id]; d.notionDeletedAt = null; d.filesDeletedAt = null; }
+  if (manifest.studyVersion === 1) {
+    const d = merged.discipline ??= defaultDiscipline(), incomingStudy = disciplineOf(incoming);
+    if (strategy === "backup" && !manifest.courseId) d.settings = incomingStudy.settings;
+    for (const kind of ["routines", "checkIns", "days"] as const) for (const item of incomingStudy[kind]) {
+      const rows = d[kind] as (typeof item)[], key = "id" in item ? item.id : item.date, i = rows.findIndex(r => ("id" in r ? r.id : r.date) === key);
+      if (i < 0) rows.push(item); else if (strategy === "backup") rows[i] = item;
+    }
+    d.revision++;
+  }
   validateLearning(merged);
   const written: string[] = [], recovered: { file: string; original: string }[] = [];
   function install(file: string, data: Uint8Array) { const temp = `${file}.${randomUUID()}.restore`; try { fs.writeFileSync(temp, data, { flag: "wx", mode: 0o600 }); fs.renameSync(temp, file); written.push(file); } finally { if (fs.existsSync(temp)) fs.unlinkSync(temp); } }
@@ -122,7 +140,7 @@ export function applyRestore(stageId: string, strategy: "keep" | "backup") {
       const textFile = fileLocation(v.id, true), text = files[`text/${v.id}.json`];
       if (text && !fs.existsSync(textFile)) install(textFile, text);
     }
-    changeLearning(s => { if (s.revision !== local.revision) throw new AppError("ข้อมูลเปลี่ยนระหว่างนำเข้า กรุณาลองใหม่", 409); s.records = merged.records; s.sync = merged.sync; });
+    changeLearning(s => { if (s.revision !== local.revision) throw new AppError("ข้อมูลเปลี่ยนระหว่างนำเข้า กรุณาลองใหม่", 409); s.records = merged.records; s.sync = merged.sync; s.discipline = merged.discipline; });
   } catch (error) { for (const file of written) fs.unlinkSync(file); for (const entry of recovered) fs.renameSync(entry.original, entry.file); throw error; }
   fs.unlinkSync(`${prefix}.zip`); fs.unlinkSync(`${prefix}.json`);
   return { ok: true, records: kinds.reduce((n, k) => n + incoming.records[k].length, 0), repaired: recovered.length };

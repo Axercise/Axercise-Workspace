@@ -1,6 +1,6 @@
 export type ReminderGroup = "calendar" | "notion" | "learning" | "draft" | "test";
 export type ScheduledDraft = { id: string; title: string; deadline: string };
-export type ReminderCandidate = { aliases: string[]; groups: ReminderGroup[]; title: string; detail: string; dueAt: number; href: string; kind: string; priority: number; expiresAt?: number };
+export type ReminderCandidate = { aliases: string[]; groups: ReminderGroup[]; title: string; detail: string; dueAt: number; href: string; kind: string; priority: number; expiresAt?: number; beforeMinutes?: number; repeatMinutes?: number };
 export type Reminder = ReminderCandidate & { id: string; status: "pending" | "acknowledged" | "cancelled"; snoozedUntil: number; createdAt: number; updatedAt: number; acknowledgedAt?: number };
 export type ReminderChannel = { state: "pending" | "sent"; attemptedAt?: number; sentAt?: number; leaseUntil?: number; error?: string };
 export type ReminderDelivery = { id: string; reminderId: string; slot: string; createdAt: number; superseded?: boolean; desktop: ReminderChannel; discord: ReminderChannel; discordMessageId?: string; discordChannelId?: string; reactionsCheckedAt?: number; consumedReactions?: string[] };

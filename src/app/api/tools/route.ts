@@ -9,6 +9,7 @@ import { briefingFeed, generateBriefing, readBriefing, updateBriefingSettings } 
 import { readLearning, record, saveLearningRecord } from "@/server/learning-store";
 import { sourceSearch } from "@/server/learning-files";
 import { kinds } from "@/lib/learning";
+import { disciplineOf, studyOccurrences, studySummary } from "@/lib/study-discipline";
 import { libraryList, libraryRead, saveLibrary, deleteLibrary, importAgentLibraryFile } from "@/server/library";
 import { saveAndScheduleLearning, syncAssignmentTask, syncPlanTasks, syncLearningCalendar } from "@/server/learning-integrations";
 const schema = z.object({ action: z.string().max(60), agent: z.enum(["hermes", "secretary", "developer"]), args: z.record(z.string(), z.unknown()).default({}) });
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
         result = kind ? state.records[kind].filter(r => (!("deletedAt" in r) || !r.deletedAt) && (args.includeArchived === true || !r.archived) && (!courseId || ("courseId" in r && r.courseId === courseId))) : { terms: state.records.terms.filter(t => !t.archived), courses: state.records.courses.filter(c => !c.archived) };
         break;
       }
+      case "learning_discipline": { const state = readLearning(); result = { discipline: disciplineOf(state), today: studyOccurrences(state), summary: studySummary(state), activeSession: state.records.focus.find(f => !f.archived && !f.endedAt) || null, url: "http://127.0.0.1:3210/learning?view=today" }; break; }
       case "learning_read": { const item = record(readLearning(), z.enum(kinds as [typeof kinds[number], ...typeof kinds[number][]]).parse(args.kind), z.uuid().parse(args.id)); if ("deletedAt" in item && item.deletedAt) throw new AppError("เอกสารถูกลบแล้ว", 404); result = item; break; }
       case "learning_search": result = sourceSearch(z.uuid().parse(args.courseId), z.string().max(1000).parse(args.query || "")); break;
       case "learning_save": { if (args.id && args.revision === undefined) throw new AppError("Read the record and supply its current revision before updating", 409); result = saveAndScheduleLearning(z.enum(kinds as [typeof kinds[number], ...typeof kinds[number][]]).parse(args.kind), z.record(z.string(), z.unknown()).parse(args.data), args.id ? z.uuid().parse(args.id) : undefined, args.revision === undefined ? undefined : z.number().int().positive().parse(args.revision)); break; }
