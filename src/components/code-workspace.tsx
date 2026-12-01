@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitBranch, GitCompareArrows, Globe, Loader2, PictureInPicture2, Radio, Save, Sparkles, Terminal, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitBranch, GitCompareArrows, Globe, Loader2, PictureInPicture2, Radio, Save, ShieldCheck, Sparkles, Terminal, X } from "lucide-react";
 import { api } from "@/lib/client";
 import type { CodeEntry, CodeFile, CodeFolderListing, CodeProject, CodeVersion } from "@/lib/code-project";
 import { AppMenu, WorkspaceBack } from "./app-menu";
 import { CodeEditor } from "./code-editor";
 import { CodeFollow } from "./code-follow";
 import { CodeGit } from "./code-git";
+import { CodeReview } from "./code-review";
 import { CodeBrowser } from "./code-browser-dock";
 import { CodeAfk } from "./code-afk";
 import { TerminalDock } from "./terminal-dock";
@@ -157,6 +158,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
   const [browserWidth, setBrowserWidth] = useCodePanelSize("axercise.code.browserWidth");
   const browserContainer = useRef<HTMLDivElement>(null);
@@ -368,7 +370,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
       bounds={() => ({ min: 110, max: Math.max(110, Math.min(650, (layout.current?.clientWidth || window.innerWidth) - 320)) })}
       onChange={setExplorerWidth} />
     <section className="code-main" aria-label="ตัวแก้โค้ด">
-      <div className="code-project-actions"><Button variant="secondary" size="sm" onClick={() => setGitOpen(true)}><GitBranch size={15} />Git / Versions</Button><Button variant="secondary" size="sm" aria-expanded={terminalPanel === "visible"} onClick={() => setTerminalPanel(value => value === "visible" ? "hidden" : "visible")}><Terminal size={16} />Terminal</Button><Button variant={following ? "default" : "secondary"} size="sm" aria-pressed={following} onClick={() => void run(toggleFollow)}><Radio size={15} />{following ? "ปิดติดตาม AI" : "ติดตาม AI"}</Button><Button variant={browserOpen ? "default" : "secondary"} size="sm" aria-expanded={browserOpen} onClick={() => setBrowserOpen(value => !value)}><Globe size={15} />Browser</Button></div>
+      <div className="code-project-actions"><Button variant="secondary" size="sm" onClick={() => setGitOpen(true)}><GitBranch size={15} />Git / Versions</Button><Button variant="secondary" size="sm" onClick={() => setReviewOpen(true)}><ShieldCheck size={15} />ตรวจงาน → main</Button><Button variant="secondary" size="sm" aria-expanded={terminalPanel === "visible"} onClick={() => setTerminalPanel(value => value === "visible" ? "hidden" : "visible")}><Terminal size={16} />Terminal</Button><Button variant={following ? "default" : "secondary"} size="sm" aria-pressed={following} onClick={() => void run(toggleFollow)}><Radio size={15} />{following ? "ปิดติดตาม AI" : "ติดตาม AI"}</Button><Button variant={browserOpen ? "default" : "secondary"} size="sm" aria-expanded={browserOpen} onClick={() => setBrowserOpen(value => !value)}><Globe size={15} />Browser</Button></div>
       <div className="code-editor-browser">
       <div className="code-editing-area">
       {following && <CodeFollow project={project.id} initialFile={followInitialFile} requestedFile={followRequest} onFileChange={setFollowPath} />}
@@ -427,6 +429,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
       {terminalPanel !== "closed" && <TerminalDock project={project.id} hidden={terminalPanel === "hidden" || (floating && floatingView === "code")} onClose={() => setTerminalPanel("closed")} />}
       <div className="code-status" role="status">{message || (unsaved ? "มีไฟล์ที่ยังไม่เซฟ" : project.directory)}</div>
       <CodeGit project={project.id} open={gitOpen} onClose={() => setGitOpen(false)} hasDrafts={unsaved} beforeTreeChange={() => setFollowing(false)} onChanged={changed => void run(() => refreshAfterGit(changed))} onOpenRoot={onOpenRoot} />
+      <CodeReview project={project.id} open={reviewOpen} onClose={() => setReviewOpen(false)} hasDrafts={unsaved} onBrowser={() => setBrowserOpen(true)} onGit={() => setGitOpen(true)} onAccepted={() => setMessage("รับชุดที่ตรวจเข้า main ในเครื่องแล้ว ยังทำงานบน test และยังไม่ Push")} />
     </section>
   </div>;
 }

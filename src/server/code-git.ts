@@ -107,6 +107,18 @@ async function state(p: CodeProject): Promise<GitStatus> {
   return { ...empty, revision: signature.digest("hex"), head, branch, files, branches: branchRows, stashes, remotes: remoteRows, ahead: counts[0] || 0, behind: counts[1] || 0, merge: !!merge, identity: { name, email } };
 }
 export async function gitStatus(project: CodeProject) { return state(project); }
+
+// A repository lock, not a registration lock: aliases and linked worktrees
+// share Git's common directory. Review execution holds this same lock.
+export async function acquireGitLock(p: CodeProject) {
+  const common = await optional(p, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  let key = fs.realpathSync(/* turbopackIgnore: true */ common || p.directory);
+  if (process.platform === "win32") key = key.toLowerCase();
+  if (locks.has(key)) throw new AppError("Git กำลังทำงาน รอรายการก่อนหน้าให้เสร็จ", 409);
+  locks.add(key);
+  return () => { locks.delete(key); };
+}
+export { git as reviewGit, text as reviewText, optional as reviewOptional, commits as reviewCommits, parseChanged as reviewChanged, configuredSecrets as reviewSecrets };
 async function requireRoot(p: CodeProject) { const value = await state(p); if (!value.repository || value.needsRoot) throw new AppError("เปิดโฟลเดอร์รากของ Git repository ก่อนใช้คำสั่งนี้", 409); return value; }
 export async function gitHistory(p: CodeProject, skip: number) { const s = await requireRoot(p); return s.head ? commits(await text(p, ["log", "-z", "--branches", "--remotes", "HEAD", "--date-order", "-n", "50", `--skip=${skip}`, `--format=${format}`])) : []; }
 async function commitInfo(p: CodeProject, id: string) { sha.parse(id); const row = commits(await text(p, ["show", "-s", "-z", `--format=${format}`, id]))[0]; if (!row) throw new AppError("ไม่พบ Commit นี้", 404); return row; }
@@ -158,14 +170,15 @@ export async function gitDiff(p: CodeProject, relative: string, scope: "worktree
   return { path: relative, before, after };
 }
 
-function configuredSecrets() {
+function configuredSecrets(minLength = 12) {
   const values = new Set<string>();
-  const collect = (value: unknown, trail = "") => {
-    if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) collect(item, trail + "." + key);
-    else if (typeof value === "string" && value.length >= 12 && /token|secret|api.?key|openrouterkey|gatewaykeys|password|authorization|cookie/i.test(trail)) values.add(value);
+  const collect = (value: unknown, trail = "", minimum = minLength) => {
+    if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) collect(item, trail + "." + key, minimum);
+    else if (typeof value === "string" && value.length >= minimum && /token|secret|api.?key|openrouterkey|gatewaykeys|password|authorization|cookie/i.test(trail)) values.add(value);
   };
   collect(config());
-  collect(process.env);
+  // Broad environment labels can denote non-credentials; retain their cutoff.
+  collect(process.env,"",12);
   for (const agent of ["hermes", "secretary", "developer"]) try { collect(JSON.parse(fs.readFileSync(path.join(DATA, "hermes", agent, "auth.json"), "utf8"))); } catch {}
   return values;
 }
@@ -209,6 +222,34 @@ async function inspectPush(p: CodeProject, remote: string) {
   for (const row of head.split("\0").filter(Boolean)) { const [meta, name] = row.split("\t"), [mode, type, id] = meta.split(" "); if (type === "blob") rows.push({ id, path: name }); else if (mode === "160000") throw new AppError("ตรวจ Submodule ใน Git CLI ก่อน Push", 409); }
   await inspectObjects(p, [...new Map(rows.map(row => [row.id + ":" + row.path, row])).values()]);
 }
+export async function inspectReviewHistory(p: CodeProject, source: string, target: string) {
+  sha.parse(source); sha.parse(target);
+  const history = (await text(p,["rev-list","--max-count=201",source,`^${target}`])).split("\n").filter(Boolean);
+  if(history.length > 200) throw new AppError("ประวัติเกิน 200 Commit ใช้ Git CLI เพื่อตรวจชุดนี้",413);
+  // Object enumeration deduplicates blobs and cannot prove which historical
+  // names/modes referenced them. Inspect every parent edge (including merges
+  // and roots), independently of the content scan, with bounded NUL output.
+  const raw = history.length ? (await git(p,["diff-tree","--stdin","--root","-m","--no-commit-id","-r","--raw","--no-renames","--no-ext-diff","--no-textconv","-z"],8*1024*1024,history.join("\n")+"\n")).toString("utf8") : "";
+  const changes = raw.split("\0");
+  let count = 0;
+  for(let i=0;i<changes.length-1;i+=2) {
+    const match = /^:(\d{6}) (\d{6}) [a-f0-9]{40,64} [a-f0-9]{40,64} [A-Z]$/.exec(changes[i]);
+    if(!match || ++count > 10000) throw new AppError("ประวัติการเปลี่ยนไฟล์เกินขอบเขตหรือตรวจไม่สำเร็จ ใช้ Git CLI",413);
+    requirePath(changes[i+1]);
+    if(![match[1],match[2]].every(mode=>["000000","100644","100755"].includes(mode))) throw new AppError("ตรวจ Link/Submodule ในประวัติด้วย Git CLI ก่อน",409);
+  }
+  if(changes[changes.length-1] !== "") throw new AppError("ตรวจประวัติไฟล์ไม่สำเร็จ ใช้ Git CLI",409);
+  const secrets = configuredSecrets();
+  for(const id of history) {
+    if(sensitive(await git(p,["cat-file","commit",id],1024*1024),secrets)) throw new AppError("พบข้อมูลลับในประวัติ Commit กรุณาตรวจด้วย Git CLI",409);
+  }
+  const objects = await text(p,["rev-list","--objects",source,`^${target}`]);
+  const named = objects.split("\n").flatMap(line=>{const space=line.indexOf(" ");return space<0 ? [] : [{id:line.slice(0,space),path:line.slice(space+1)}];});
+  if(named.length > 3000) throw new AppError("ประวัติมี Object เกินขอบเขตตรวจ ใช้ Git CLI เพื่อตรวจชุดนี้",413);
+  const types = named.length ? (await git(p,["cat-file","--batch-check=%(objecttype)"],1024*1024,named.map(row=>row.id).join("\n")+"\n")).toString("utf8").trim().split("\n") : [];
+  await inspectObjects(p,named.filter((_,index)=>types[index]==="blob"),secrets);
+  await targetTree(p,source,true);
+}
 async function clean(s: GitStatus) { if (s.files.length || s.merge) throw new AppError("มีงานที่ยังไม่ Commit หรือมี Conflict ให้ Commit หรือเก็บ Stash ก่อนเปลี่ยนเวอร์ชัน", 409); }
 async function targetTree(p: CodeProject, id: string, inspect = false) {
   const entries = (await text(p, ["ls-tree", "-r", "-z", id])).split("\0").filter(Boolean);
@@ -242,8 +283,7 @@ function publicError(error: unknown): never {
 
 export async function mutateGit(input: unknown) {
   const value = gitAction.parse(input), p = projectById(value.project);
-  if (locks.has(p.id)) throw new AppError("Git กำลังทำงาน รอรายการก่อนหน้าให้เสร็จ", 409);
-  locks.add(p.id);
+  const release = await acquireGitLock(p);
   let changed = false, message = "ดำเนินการแล้ว";
   try {
     const s = await state(p);
@@ -318,5 +358,5 @@ export async function mutateGit(input: unknown) {
     }
     return { state: await state(p), changed, message };
   } catch (error) { publicError(error); }
-  finally { locks.delete(p.id); }
+  finally { release(); }
 }

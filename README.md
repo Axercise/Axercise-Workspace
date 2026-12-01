@@ -77,6 +77,8 @@ axercise restart
 
 กด **Git / Versions** เพื่อดู Changes และ Stage/Unstage, Commit, ประวัติพร้อม Diff, เปรียบเทียบ Branch, สร้าง/สลับ/ลบ Branch, Merge และ Stash รวมถึง Fetch/Pull/Push ไป Remote ที่เครื่องเชื่อมไว้ การย้อน Commit ทั้งโปรเจกต์จะเก็บ Branch สำรองและ Stash แล้วเปิดเวอร์ชันเก่าบน Branch ใหม่ ดูขั้นตอนและการกู้คืนใน [คู่มือ Git ในหน้า Code](docs/code-git.md)
 
+กด **ตรวจงาน → main** เพื่อดู commit และ Diff ของชุดงานบน test รัน test/typecheck/build จริง และเปิด Browser ลองใช้งาน ก่อนยอมรับเฉพาะคู่ commit ที่ตรวจแล้ว ผลผ่านไม่ Merge เอง และการยอมรับไม่ Push อัตโนมัติ ดู [คู่มือ Review](docs/code-review.md)
+
 ปุ่มศูนย์สถานะและแจ้งเตือนลากจากหัว **สถานะ** เพื่อย้ายได้ กด × เพื่อซ่อน แล้วเปิดจาก **☰ → แสดง / ซ่อนปุ่มสถานะ** ถ้ายังไม่ได้ตั้งค่าเอง หน้า Code จะซ่อนให้โดยอัตโนมัติ โดยการแจ้งเตือนยังทำงาน
 
 ## Daily Briefing
