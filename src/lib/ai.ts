@@ -9,3 +9,70 @@ export type AIProviderConnection = {
 };
 export type AISettings = { providers: AIProviderConnection[]; defaultProvider: string; defaultModel: string };
 export type AIModelCatalog = { models: ModelOption[]; errors: { provider: string; message: string }[] };
+
+function redactSecrets(text: string) {
+  return text
+    .replace(/(Bearer\s+)[A-Za-z0-9._\-]+/gi, "$1[redacted]")
+    .replace(/\b(?:AIza[A-Za-z0-9_\-]{20,}|sk-(?:proj-|or-v1-|ant-api\d+-)?[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,})\b/g, "[redacted]");
+}
+
+export function formatChatFailure(raw: string): string {
+  const cleaned = redactSecrets(raw).replace(/\s+/g, " ").trim();
+  if (/\b503\b|UNAVAILABLE|high demand|overloaded/i.test(cleaned)) {
+    return "โมเดลที่เลือกกำลังโหลดสูงชั่วคราว (HTTP 503) กรุณาลองส่งอีกครั้งหรือสลับโมเดลใต้ช่องพิมพ์";
+  }
+  if (/\b429\b|RESOURCE_EXHAUSTED|rate[_\s-]?limit|quota/i.test(cleaned)) {
+    if (/limit:\s*0|free[_\s-]?tier/i.test(cleaned)) {
+      return "บัญชี Free Tier ไม่มีโควตาสำหรับโมเดลนี้ (HTTP 429) กรุณาเลือกโมเดลที่รองรับ Free Tier หรือเปิด Billing";
+    }
+    return "ผู้ให้บริการจำกัดอัตราการเรียกใช้งานหรือโควตาเต็มชั่วคราว (HTTP 429) กรุณารอสักครู่หรือสลับโมเดล";
+  }
+  if (/\b404\b|NOT_FOUND|no longer available|model.*not found/i.test(cleaned)) {
+    return "ไม่พบโมเดลนี้หรือผู้ให้บริการปิดใช้งานแล้ว (HTTP 404) กรุณาเลือกโมเดลใหม่";
+  }
+  if (/\b402\b|insufficient|credit|billing/i.test(cleaned)) {
+    return "บัญชีผู้ให้บริการต้องมีเครดิตเพิ่มเติมสำหรับโมเดลนี้ (HTTP 402)";
+  }
+  if (/\b401\b|\b403\b|Unauthorized|API_KEY_INVALID|authentication failed|permission denied/i.test(cleaned)) {
+    return "API Key หรือสิทธิ์บัญชีไม่ถูกต้อง (HTTP 401/403) กรุณาตรวจการเชื่อมต่อใน ตั้งค่า → AI";
+  }
+  if (/timed?\s*out|ECONN|connection error|network|stream connection/i.test(cleaned)) {
+    return "เชื่อมต่อผู้ให้บริการ AI ไม่สำเร็จหรือหมดเวลา กรุณาลองส่งอีกครั้ง";
+  }
+  const detail = cleaned.replace(/^(?:⚠️\s*)?(?:API call failed(?:\s+after\s+\d+\s+retries)?|Provider authentication failed)\s*[:—-]\s*/i, "").trim();
+  return detail ? `เรียกโมเดล AI ไม่สำเร็จ: ${detail.slice(0, 220)}` : "Hermes ทำงานไม่สำเร็จ ตรวจโมเดลและการเชื่อมต่อของคุณ";
+}
+
+export function extractStreamError(value: Record<string, unknown>): string {
+  const err = value.error;
+  const raw = typeof err === "string"
+    ? err
+    : err && typeof err === "object" && typeof (err as { message?: unknown }).message === "string"
+      ? String((err as { message: string }).message)
+      : typeof value.message === "string"
+        ? value.message
+        : "";
+  return raw.trim() ? formatChatFailure(raw) : "Hermes ทำงานไม่สำเร็จ ตรวจโมเดลและการเชื่อมต่อของคุณ";
+}
+
+export function detectChatFailure(content: string): string | null {
+  const trimmed = content.trim();
+  if (!/^(?:⚠️\s*)?(?:API call failed(?:\s+after\s+\d+\s+retries)?\s*[:—-]|Provider authentication failed\s*:)/i.test(trimmed)) return null;
+  return formatChatFailure(trimmed);
+}
+
+export function preferredModelForProvider(
+  providerId: string,
+  providers: AIProviderConnection[] | undefined,
+  models: ModelOption[],
+  defaultProvider?: string,
+  defaultModel?: string,
+): string {
+  if (providerId === defaultProvider && defaultModel?.trim()) return defaultModel.trim();
+  const saved = providers?.find(row => row.id === providerId)?.model?.trim();
+  if (saved) return saved;
+  const first = models.find(item => item.provider === providerId)?.id?.trim();
+  if (first) return first;
+  if (providerId === "openrouter") return "openrouter/free";
+  return "";
+}

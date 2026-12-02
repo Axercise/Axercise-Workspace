@@ -269,3 +269,23 @@ test("parallel OAuth callbacks claim the authorization code exactly once", async
   const results = await Promise.all([callback(flow.req()), callback(flow.req())]);
   assert.deepEqual(results.map(row => row.status).sort(), [200, 400]); assert.equal(calls, 1);
 });
+
+test("chat stream error helpers surface message fields, translate Hermes failures and redact credentials", async () => {
+  const { detectChatFailure, extractStreamError, preferredModelForProvider } = await import("../src/lib/ai");
+  assert.match(extractStreamError({ message: "Gemini HTTP 503 (UNAVAILABLE): high demand" }), /HTTP 503/);
+  assert.match(extractStreamError({ error: "HTTP 429 RESOURCE_EXHAUSTED limit: 0 free tier" }), /Free Tier/);
+  assert.match(extractStreamError({ error: { message: "Bearer secret_token_1234567890 failed" } }), /\[redacted\]/);
+  assert.equal(extractStreamError({ error: { message: "Bearer secret_token_1234567890 failed" } }).includes("secret_token_1234567890"), false);
+  assert.match(detectChatFailure("API call failed after 3 retries: Gemini HTTP 503 (UNAVAILABLE): This model is currently experiencing high demand.") || "", /HTTP 503/);
+  assert.match(detectChatFailure("⚠️ Provider authentication failed: HTTP 401 Unauthorized") || "", /401\/403/);
+  assert.equal(detectChatFailure("สวัสดีครับ มีอะไรให้ช่วยไหม"), null);
+  const providers = [
+    { id: "gemini", label: "Google Gemini", configured: true, keyConfigured: true, baseUrl: "", model: "gemini-3.6-flash", accounts: [] },
+    { id: "openrouter", label: "OpenRouter", configured: true, keyConfigured: true, baseUrl: "", model: "", accounts: [] },
+    { id: "openai-codex", label: "ChatGPT / Codex", configured: true, keyConfigured: false, baseUrl: "", model: "", accounts: [] },
+  ];
+  const catalog = [{ id: "gpt-5.4", provider: "openai-codex", label: "GPT-5.4" }];
+  assert.equal(preferredModelForProvider("gemini", providers, catalog, "gemini", "gemini-3.6-flash"), "gemini-3.6-flash");
+  assert.equal(preferredModelForProvider("openai-codex", providers, catalog, "gemini", "gemini-3.6-flash"), "gpt-5.4");
+  assert.equal(preferredModelForProvider("openrouter", providers, catalog, "gemini", "gemini-3.6-flash"), "openrouter/free");
+});

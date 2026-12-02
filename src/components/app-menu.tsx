@@ -19,16 +19,40 @@ type QuickPanel = "brain" | "tasks" | "calendar" | "settings";
 type Navigate = ComponentProps<typeof Link>["onNavigate"];
 type Props = { current: SystemId; disabled?: boolean; compact?: boolean; drafts?: number; onPanel?: (panel: QuickPanel) => void; onNavigate?: Navigate };
 
+type UnreadListener = (unread: number) => void;
+const unreadListeners = new Set<UnreadListener>();
+let unreadCount = 0, unreadFetchedAt = 0, unreadInflight: Promise<void> | null = null, unreadTimer: ReturnType<typeof setInterval> | null = null;
+function fetchSharedBriefingUnread(force = false) {
+  if (!force && unreadFetchedAt && Date.now() - unreadFetchedAt < 5000) return Promise.resolve();
+  if (unreadInflight) return unreadInflight;
+  unreadInflight = api<BriefingFeed>("/api/briefings?summary=1")
+    .then(feed => { unreadCount = feed.unread; unreadFetchedAt = Date.now(); for (const listener of unreadListeners) listener(unreadCount); })
+    .catch(() => {})
+    .finally(() => { unreadInflight = null; });
+  return unreadInflight;
+}
+function onBriefingFocus() { void fetchSharedBriefingUnread(true); }
+function subscribeBriefingUnread(listener: UnreadListener) {
+  unreadListeners.add(listener);
+  listener(unreadCount);
+  if (unreadListeners.size === 1) {
+    unreadTimer = setInterval(() => { void fetchSharedBriefingUnread(true); }, 60000);
+    window.addEventListener("focus", onBriefingFocus);
+  }
+  void fetchSharedBriefingUnread();
+  return () => {
+    unreadListeners.delete(listener);
+    if (unreadListeners.size === 0) {
+      if (unreadTimer) { clearInterval(unreadTimer); unreadTimer = null; }
+      window.removeEventListener("focus", onBriefingFocus);
+    }
+  };
+}
+
 export function AppMenu({ current, disabled = false, compact = false, drafts = 0, onPanel, onNavigate }: Props) {
-  const [unread, setUnread] = useState(0), [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(unreadCount), [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null), pendingPanel = useRef<QuickPanel | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const refresh = () => api<BriefingFeed>("/api/briefings?summary=1").then(feed => { if (alive) setUnread(feed.unread); }).catch(() => {});
-    void refresh(); const timer = setInterval(refresh, 60000);
-    window.addEventListener("focus", refresh);
-    return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, []);
+  useEffect(() => subscribeBriefingUnread(setUnread), []);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const selected = systems.find(item => item.id === current)!;
   const quickItem = (panel: QuickPanel, label: string, Icon: typeof Brain, shortcut?: string) => {
