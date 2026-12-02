@@ -159,6 +159,7 @@ test("each agent receives configured API credentials, endpoint overrides and pri
     assert.equal(providerConfigured(config(), "gemini", env.HERMES_HOME), true);
     const yaml = parse(fs.readFileSync(path.join(env.HERMES_HOME, "config.yaml"), "utf8"));
     assert.equal(yaml.model.provider, "gemini"); assert.equal(yaml.model.default, "gemini-fixture");
+    assert.equal(yaml.auxiliary?.free_only, true);
     assert.equal(yaml.custom_providers[0].name, "axercise"); assert.equal(yaml.custom_providers[0].api_key, keyFor("custom:axercise"));
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(env.HERMES_HOME, "auth.json"), "utf8")), {});
   }

@@ -43,7 +43,12 @@ function ensureBrowser() {
 function reconcile() {
   if (stopping) return; ensureWeb(); ensureBrowser();
   const c = readConfig(); const next = JSON.stringify([c.defaultProvider, c.defaultModel, c.openrouterKey, c.aiProviders, c.discord, c.hermesPath, c.approvalMode]);
-  if (next !== fingerprint) { provision(); fingerprint = next; for (const [name, proc] of children) if (name !== "web" && name !== "browser") { terminate(proc); retry.delete(name); } }
+  if (next !== fingerprint) {
+    provision();
+    fingerprint = next;
+    for (const [name, proc] of [...children]) if (name !== "web" && name !== "browser") { intentionalStops.add(proc); children.delete(name); terminate(proc); retry.delete(name); }
+    record();
+  }
   let hermes; try { hermes = findHermes(); } catch { return; }
   for (const agent of agents) {
     const home = path.join(dataDir, "hermes", agent.id);

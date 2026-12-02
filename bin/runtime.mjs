@@ -36,6 +36,7 @@ export function provision() {
     const bot = config.discord.find(d => d.agent === agent.id);
     const yaml = {
       model: { provider: config.defaultProvider, default: config.defaultModel },
+      auxiliary: { free_only: true },
       ...(providerBaseUrl(config, "custom:axercise") ? { custom_providers: [{ name: "axercise", base_url: providerBaseUrl(config, "custom:axercise"), api_key: providerKey(config, "custom:axercise"), model: config.aiProviders?.["custom:axercise"]?.model || "" }] } : {}),
       terminal: { backend: "local", cwd: root },
       approvals: { mode: config.approvalMode || "off" },
