@@ -5,18 +5,18 @@ import { Bell, BellRing, Check, Clock3, ExternalLink, Loader2, RefreshCw, Volume
 import { Modal } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { api } from "@/lib/client";
-import type { Reminder, ReminderDelivery, ReminderFeed, ReminderSettings } from "@/lib/reminders";
+import { REMINDER_KIND_LABELS, reminderIsDue, type Reminder, type ReminderDelivery, type ReminderFeed, type ReminderSettings } from "@/lib/reminders";
 import { readDrafts } from "@/lib/drafts";
 import "./notification-center.css";
 
-const labels: Record<string, string> = { calendar: "Calendar", task: "To-do", draft: "To-do · ฉบับร่าง", assignment: "การบ้าน / งานอ่าน", assessment: "สอบ / ประเมิน", plan: "แผนอ่าน", review: "ทบทวน", focus: "รอบอ่าน", test: "ทดสอบ" };
+const labels = REMINDER_KIND_LABELS;
 function dueLabel(reminder: Reminder) {
   if (reminder.status === "acknowledged") return "รับทราบแล้ว · หยุดเตือน";
   if (reminder.snoozedUntil > Date.now()) return `เลื่อนถึง ${new Date(reminder.snoozedUntil).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })}`;
   const minutes = Math.ceil((reminder.dueAt - Date.now()) / 60000);
   return minutes > 0 ? `อีก ${minutes} นาที` : minutes < -1 ? `เลยเวลา ${Math.abs(minutes)} นาที` : "ถึงเวลาแล้ว";
 }
-function isDue(record: Reminder) { return record.status === "pending" && record.dueAt - Date.now() <= (record.kind === "focus" ? 0 : 30 * 60000) && record.snoozedUntil <= Date.now() && (!record.expiresAt || record.expiresAt > Date.now()); }
+function isDue(record: Reminder) { return reminderIsDue(record); }
 
 export function NotificationCenter() {
   const [feed, setFeed] = useState<ReminderFeed>(), [open, setOpen] = useState(false), [error, setError] = useState(""), [busy, setBusy] = useState("");
@@ -53,7 +53,7 @@ export function NotificationCenter() {
     for (const delivery of fresh) {
       seen.current.add(delivery.id);
       const record = feed.reminders.find(r => r.id === delivery.reminderId);
-      if (!record || !isDue(record) || !feed.settings.enabled) continue;
+      if (!record || (!isDue(record) && !delivery.slot.startsWith("early:")) || !feed.settings.enabled) continue;
       setPopup({ record, delivery });
       if (popupTimer.current) clearTimeout(popupTimer.current);
       popupTimer.current = setTimeout(() => setPopup(undefined), 14000);

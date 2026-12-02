@@ -112,3 +112,14 @@ test("a failed external source does not roll a linked event back to an older loc
   assert.equal(state.reminders.length, 1); assert.equal(state.reminders[0].dueAt, NOW + 60 * MINUTE);
   assert.equal(state.reminders[0].status, "pending");
 });
+test("UI due check honors custom beforeMinutes and exposes Thai Study Discipline labels", async () => {
+  const { REMINDER_KIND_LABELS, reminderIsDue } = await import("../src/lib/reminders");
+  const base = { id: "r1", aliases: ["study:1"], groups: ["learning"] as ReminderGroup[], title: "เรียน", detail: "", dueAt: NOW, href: "/learning?view=today", kind: "study-routine", priority: 35, status: "pending" as const, snoozedUntil: 0, createdAt: NOW - 120 * MINUTE, updatedAt: NOW - 120 * MINUTE };
+  assert.equal(reminderIsDue({ ...base, beforeMinutes: 45 }, NOW - 46 * MINUTE), false);
+  assert.equal(reminderIsDue({ ...base, beforeMinutes: 45 }, NOW - 45 * MINUTE), true);
+  assert.equal(reminderIsDue({ ...base, kind: "study-checkout", beforeMinutes: 0 }, NOW - 10 * MINUTE), false);
+  assert.equal(reminderIsDue({ ...base, kind: "study-checkout", beforeMinutes: 0 }, NOW), true);
+  for (const kind of ["study-routine", "study-checkout", "study-break", "study-pause"]) {
+    assert.ok(REMINDER_KIND_LABELS[kind], `missing label for ${kind}`);
+  }
+});
