@@ -137,8 +137,12 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
       </select></label></>}
       <label className="ai-manual-model"><input type="checkbox" checked={manual} onChange={event => setManual(event.target.checked)} />ระบุชื่อโมเดลเอง</label>
       {manual && <label className="field"><span>Model ID</span><input value={model} maxLength={200} disabled={!!busy} onChange={event => setModel(event.target.value)} placeholder="ใส่ Model ID ที่บัญชีนี้ใช้งานได้" /></label>}
-      <div className="ai-actions"><Button disabled={!!busy || !connection?.configured || !model.trim()} onClick={() => void action("default", async () => { await api("/api/settings", { method: "PATCH", body: JSON.stringify({ defaultProvider: provider, defaultModel: model.trim() }) }); await refresh(); onSaved(); setMessage("เปลี่ยนผู้ให้บริการและโมเดลเริ่มต้นแล้ว"); })}>{busy === "default" && <Loader2 size={15} className="spin" />}ใช้เป็นค่าเริ่มต้น</Button><small>{models.length ? `${models.length} โมเดล` : ""}</small></div>
-      <p className="ai-help">การตรวจใช้รายการโมเดล ไม่ส่งข้อความเข้า AI เปลี่ยนโมเดลเฉพาะแชทได้จากตัวเลือกใต้ช่องพิมพ์</p>
+      <div className="ai-actions">
+        <Button disabled={!!busy || !connection?.configured || !model.trim()} onClick={() => void action("default", async () => { await api("/api/settings", { method: "PATCH", body: JSON.stringify({ defaultProvider: provider, defaultModel: model.trim() }) }); await refresh(); onSaved(); setMessage("เปลี่ยนผู้ให้บริการและโมเดลเริ่มต้นแล้ว"); })}>{busy === "default" && <Loader2 size={15} className="spin" />}ใช้เป็นค่าเริ่มต้น</Button>
+        <Button variant="secondary" disabled={!!busy || !connection?.configured || !model.trim()} onClick={() => void action("test", async () => { const result = await api<{ message: string }>("/api/ai/test", { method: "POST", body: JSON.stringify({ provider, model: model.trim() }) }); setMessage(result.message); })}>{busy === "test" && <Loader2 size={15} className="spin" />}ทดสอบโมเดลจริง</Button>
+        <small>{models.length ? `${models.length} โมเดล` : ""}</small>
+      </div>
+      <p className="ai-help">โหลดโมเดลตรวจจากรายการโดยไม่ส่งข้อความ ส่วนปุ่มทดสอบโมเดลจริงจะส่งคำสั้น 1 ครั้งเมื่อกดเพื่อตรวจว่าโมเดลพร้อมตอบและไม่ติด 503/429</p>
     </div>
     {error && <div className="form-alert error" role="alert">{error}</div>}{message && <div className="form-alert success" role="status">{message}</div>}
   </section>;

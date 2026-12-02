@@ -289,3 +289,61 @@ test("chat stream error helpers surface message fields, translate Hermes failure
   assert.equal(preferredModelForProvider("openai-codex", providers, catalog, "gemini", "gemini-3.6-flash"), "gpt-5.4");
   assert.equal(preferredModelForProvider("openrouter", providers, catalog, "gemini", "gemini-3.6-flash"), "openrouter/free");
 });
+
+test("manual model live test validates requests, classifies 503/429/404/402 cleanly and never leaks keys", async t => {
+  const { POST: testModel } = await import("../src/app/api/ai/test/route");
+  assert.equal((await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-3.6-flash" }, { origin: "https://evil.example" }))).status, 403);
+  assert.equal((await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-3.6-flash" }))).status, 409);
+  connect("gemini");
+  connect("anthropic");
+  connect("openrouter");
+
+  let mode = "ok";
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input)), headers = new Headers(init?.headers);
+    if (url.origin === "https://generativelanguage.googleapis.com") {
+      assert.equal(headers.get("x-goog-api-key"), keyFor("gemini"));
+      assert.equal(headers.get("Authorization"), null);
+      if (mode === "ok") return Response.json({ candidates: [{ content: { parts: [{ text: "OK" }] } }] });
+      if (mode === "503") return Response.json({ error: { code: 503, message: `high demand ${keyFor("gemini")}`, status: "UNAVAILABLE" } }, { status: 503 });
+      if (mode === "429-free") return Response.json({ error: { code: 429, message: "limit: 0 on Free Tier", status: "RESOURCE_EXHAUSTED" } }, { status: 429 });
+      return Response.json({ error: { code: 404, message: "not found", status: "NOT_FOUND" } }, { status: 404 });
+    }
+    if (url.origin === "https://api.anthropic.com") {
+      assert.equal(headers.get("anthropic-version"), "2026-10-21");
+      return Response.json({ content: [{ type: "text", text: "OK" }] });
+    }
+    if (url.origin === "https://openrouter.ai") {
+      return Response.json({ error: { message: "insufficient credits" } }, { status: 402 });
+    }
+    throw new Error(`unexpected ${url}`);
+  });
+
+  const okRes = await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-3.6-flash" }));
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.ok, true);
+  assert.match(okBody.message, /gemini-3\.6-flash/);
+
+  mode = "503";
+  const r503 = await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-4-hydrogen" }));
+  assert.equal(r503.status, 503);
+  const t503 = await r503.text();
+  assert.match(t503, /HTTP 503/);
+  assert.equal(t503.includes(keyFor("gemini")), false);
+
+  mode = "429-free";
+  const r429 = await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-4-carbon" }));
+  assert.equal(r429.status, 429);
+  assert.match(await r429.text(), /Free Tier/);
+
+  mode = "404";
+  const r404 = await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-2.5-flash" }));
+  assert.equal(r404.status, 404);
+
+  const claudeOk = await testModel(request("/api/ai/test", { provider: "anthropic", model: "claude-sonnet" }));
+  assert.equal(claudeOk.status, 200);
+
+  const or402 = await testModel(request("/api/ai/test", { provider: "openrouter", model: "openai/gpt-5" }));
+  assert.equal(or402.status, 402);
+});

@@ -1,10 +1,12 @@
 import path from "node:path";
 import fs from "node:fs";
-import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AI_PROVIDER_IDS, AI_PROVIDERS, QWEN_ENDPOINTS, providerDefinition, providerKey, providerBaseUrl } from "../../bin/ai-providers.mjs";
 import { providerConfigured, publicProviderConnections } from "../../bin/provider-auth.mjs";
-import { config, updateConfig, DATA } from "./store";
+import { agents, agentEnv, findHermes } from "../../bin/runtime.mjs";
+import { config, updateConfig, DATA, ROOT } from "./store";
 import { AppError } from "./http";
 import { hermes } from "./hermes";
 import { normalizeModels } from "../lib/models";
@@ -170,4 +172,78 @@ export async function allAIModels(agent: AgentId): Promise<AIModelCatalog> {
     }));
   }
   return result;
+}
+
+const modelTestRequest = z.object({
+  provider: aiProviderId,
+  model: aiModelId,
+  agent: z.enum(["hermes", "secretary", "developer"]).default("hermes"),
+}).strict();
+
+function modelTestFailure(status: number, snippet: string): never {
+  if (status === 503 || status === 529) throw new AppError(`โมเดลนี้ฝั่งผู้ให้บริการกำลังโหลดสูงชั่วคราว (HTTP ${status}) ลองใหม่ภายหลังหรือเลือกโมเดลอื่น`, 503);
+  if (status === 429) {
+    if (/limit:\s*0|free[_\s-]?tier/i.test(snippet)) throw new AppError("บัญชี Free Tier ไม่มีโควตาสำหรับโมเดลนี้ (HTTP 429) กรุณาเลือกโมเดลที่รองรับ Free Tier หรือเปิด Billing", 429);
+    throw new AppError("ผู้ให้บริการจำกัดอัตราการเรียกหรือโควตาเต็มชั่วคราว (HTTP 429) กรุณารอสักครู่หรือเลือกโมเดลอื่น", 429);
+  }
+  if (status === 404) throw new AppError("ไม่พบโมเดลนี้หรือผู้ให้บริการปิดการเข้าถึงสำหรับบัญชีใหม่แล้ว (HTTP 404)", 404);
+  if (status === 402) throw new AppError("บัญชีผู้ให้บริการต้องมีเครดิตเพิ่มเติมสำหรับโมเดลนี้ (HTTP 402)", 402);
+  if (status === 401) throw new AppError("API Key ไม่ถูกต้องหรือหมดอายุ (HTTP 401) กรุณาตรวจ Key อีกครั้ง", 401);
+  if (status === 403) throw new AppError("บัญชีไม่มีสิทธิ์ใช้งานโมเดลนี้ (HTTP 403)", 403);
+  if (status === 400) throw new AppError("โมเดลนี้ไม่รองรับคำขอสนทนาแบบข้อความหรือชื่อโมเดลไม่ถูกต้อง (HTTP 400)", 400);
+  throw new AppError(`โมเดลยังไม่พร้อมตอบกลับ (HTTP ${status}) ลองใหม่หรือเลือกโมเดลอื่น`, 502);
+}
+
+export async function testAIModel(input: unknown) {
+  const value = modelTestRequest.parse(input), c = config(), definition = providerDefinition(value.provider)!;
+  const home = path.join(DATA, "hermes", value.agent);
+  if (!providerConfigured(c, value.provider, home)) throw new AppError("เชื่อม API Key หรือบัญชีของผู้ให้บริการนี้ก่อน", 409);
+  const key = providerKey(c, value.provider), baseUrl = providerBaseUrl(c, value.provider), started = Date.now();
+  if (definition.kind === "oauth" || (definition.nativeAuth && !key)) {
+    const profile = agents.find(agent => agent.id === value.agent)!;
+    let runtime;
+    try { runtime = findHermes(); } catch { throw new AppError("ไม่พบ Hermes สำหรับทดสอบบัญชีนี้", 503); }
+    await new Promise<void>((resolve, reject) => {
+      const child = execFile(runtime.python, ["-u", path.join(ROOT, "scripts", "learning-ai.py")], {
+        cwd: runtime.install,
+        env: { ...agentEnv(profile), AXERCISE_HERMES_INSTALL: runtime.install },
+        timeout: 35000, maxBuffer: 65536, windowsHide: true,
+      }, (error, stdout) => {
+        if (error) return reject(new AppError("ทดสอบโมเดลผ่านบัญชี Hermes ไม่สำเร็จ ตรวจการล็อกอินและสิทธิ์โมเดลอีกครั้ง", 502));
+        try {
+          const parsed = JSON.parse(stdout);
+          if (parsed.error || typeof parsed.content !== "string" || !parsed.content.trim()) return reject(new AppError("โมเดลไม่ส่งคำตอบกลับมา ตรวจสิทธิ์โมเดลอีกครั้ง", 502));
+          resolve();
+        } catch { reject(new AppError("อ่านผลทดสอบจาก Hermes ไม่สำเร็จ", 502)); }
+      });
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(JSON.stringify({ requestId: `probe_${randomUUID()}`, provider: value.provider, model: value.model, prompt: "Reply OK" }));
+    });
+    const latencyMs = Date.now() - started;
+    return { ok: true, provider: value.provider, model: value.model, latencyMs, message: `โมเดล ${value.model} ตอบกลับได้ปกติ (${latencyMs} ms)` };
+  }
+  let url = `${baseUrl}/chat/completions`;
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) };
+  let payload: Record<string, unknown> = { model: value.model, max_tokens: 8, messages: [{ role: "user", content: "Reply OK" }] };
+  if (definition.style === "gemini") {
+    const modelId = value.model.replace(/^models\//, "");
+    delete headers.Authorization;
+    headers["x-goog-api-key"] = key;
+    url = `${baseUrl}/models/${encodeURIComponent(modelId)}:generateContent`;
+    payload = { contents: [{ role: "user", parts: [{ text: "Reply OK" }] }], generationConfig: { maxOutputTokens: 8 } };
+  } else if (definition.style === "anthropic") {
+    headers["anthropic-version"] = "2026-10-21";
+    url = `${baseUrl}/messages`;
+  }
+  try {
+    const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000) });
+    const raw = (await response.text()).slice(0, 4096);
+    const safe = key ? raw.split(key).join("[redacted]") : raw;
+    if (!response.ok) modelTestFailure(response.status, safe);
+    const latencyMs = Date.now() - started;
+    return { ok: true, provider: value.provider, model: value.model, latencyMs, message: `โมเดล ${value.model} ตอบกลับได้ปกติ (${latencyMs} ms)` };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError("ติดต่อผู้ให้บริการ AI ไม่ได้หรือหมดเวลา ตรวจอินเทอร์เน็ตและ Endpoint แล้วลองใหม่", 502);
+  }
 }
