@@ -236,7 +236,7 @@ export async function testAIModel(input: unknown) {
     url = `${baseUrl}/messages`;
   }
   try {
-    const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000) });
+    const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(35000) });
     const raw = (await response.text()).slice(0, 4096);
     const safe = key ? raw.split(key).join("[redacted]") : raw;
     if (!response.ok) modelTestFailure(response.status, safe);

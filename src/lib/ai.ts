@@ -71,8 +71,8 @@ export function preferredModelForProvider(
   if (providerId === defaultProvider && defaultModel?.trim()) return defaultModel.trim();
   const saved = providers?.find(row => row.id === providerId)?.model?.trim();
   if (saved) return saved;
+  if (providerId === "openrouter") return "openrouter/free";
   const first = models.find(item => item.provider === providerId)?.id?.trim();
   if (first) return first;
-  if (providerId === "openrouter") return "openrouter/free";
   return "";
 }

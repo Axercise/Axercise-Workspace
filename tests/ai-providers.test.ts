@@ -284,7 +284,7 @@ test("chat stream error helpers surface message fields, translate Hermes failure
     { id: "openrouter", label: "OpenRouter", configured: true, keyConfigured: true, baseUrl: "", model: "", accounts: [] },
     { id: "openai-codex", label: "ChatGPT / Codex", configured: true, keyConfigured: false, baseUrl: "", model: "", accounts: [] },
   ];
-  const catalog = [{ id: "gpt-5.4", provider: "openai-codex", label: "GPT-5.4" }];
+  const catalog = [{ id: "gpt-5.4", provider: "openai-codex", label: "GPT-5.4" }, { id: "anthropic/paid-model", provider: "openrouter", label: "Paid" }];
   assert.equal(preferredModelForProvider("gemini", providers, catalog, "gemini", "gemini-3.6-flash"), "gemini-3.6-flash");
   assert.equal(preferredModelForProvider("openai-codex", providers, catalog, "gemini", "gemini-3.6-flash"), "gpt-5.4");
   assert.equal(preferredModelForProvider("openrouter", providers, catalog, "gemini", "gemini-3.6-flash"), "openrouter/free");
