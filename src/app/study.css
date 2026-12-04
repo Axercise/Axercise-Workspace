@@ -4,19 +4,19 @@
 .study-heading h2 span { display:inline-block; margin-left:10px; font-size:13px; font-weight:400; color:#a7a7a7; }
 .study-heading p:not(.learning-eyebrow) { font-size:14px; color:#aaa; margin-top:5px; }
 .study-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
-.study-metrics article { display:flex; gap:13px; align-items:center; padding:20px 16px; border:1px solid #424242; border-radius:14px; background:#242424; min-width:0; }
-.study-metrics article>svg { flex-shrink:0; color:#b9b9b9; }
+.study-metrics article { display:flex; gap:13px; align-items:center; padding:20px 16px; border:1px solid rgba(148,163,184,.18); border-radius:14px; background:linear-gradient(160deg,rgba(20,27,43,.9),rgba(13,18,29,.95)); box-shadow:inset 0 1px 0 rgba(255,255,255,.05); min-width:0; }
+.study-metrics article>svg { flex-shrink:0; color:#818cf8; }
 .study-metrics strong { display:block; font-size:28px; font-weight:600; font-variant-numeric:tabular-nums; }
-.study-metrics strong small { font-size:13px; font-weight:400; color:#bbb; }
-.study-metrics span { display:block; font-size:12px; line-height:1.8; color:#aaa; }
-.study-metrics .study-streak { background:linear-gradient(125deg,#392c20,#262320); border-color:#6d5031; }
-.study-metrics .study-streak>svg { color:#f4b468; }
+.study-metrics strong small { font-size:13px; font-weight:400; color:#cbd5e1; }
+.study-metrics span { display:block; font-size:12px; line-height:1.8; color:#94a3b8; }
+.study-metrics .study-streak { background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(20,27,43,.94)); border-color:rgba(251,191,36,.4); }
+.study-metrics .study-streak>svg { color:#fbbf24; }
 .study-week { display:flex; justify-content:space-between; gap:10px; max-width:610px; margin:24px auto 18px; }
-.study-week>div { display:grid; justify-items:center; gap:7px; flex:1; color:#a5a5a5; font-size:12px; }
-.study-week i { display:flex; justify-content:center; align-items:center; width:39px; height:39px; background:#292929; border:1px solid #444; border-radius:50%; font-style:normal; color:#ccc; }
-.study-week .done i { background:#f1b66b; border-color:#f1b66b; color:#241a10; }
-.study-week .rest i { background:#33313e; color:#c2badf; }
-.study-week .today i { outline:2px solid #9b9b9b; outline-offset:3px; }
+.study-week>div { display:grid; justify-items:center; gap:7px; flex:1; color:#94a3b8; font-size:12px; }
+.study-week i { display:flex; justify-content:center; align-items:center; width:39px; height:39px; background:#131b2c; border:1px solid rgba(148,163,184,.22); border-radius:50%; font-style:normal; color:#cbd5e1; }
+.study-week .done i { background:linear-gradient(180deg,#fbbf24,#f59e0b); border-color:#fcd34d; color:#1c1917; box-shadow:0 0 14px rgba(245,158,11,.35); }
+.study-week .rest i { background:rgba(139,92,246,.18); border-color:rgba(167,139,250,.38); color:#ddd6fe; }
+.study-week .today i { outline:2px solid #818cf8; outline-offset:3px; }
 .study-week small { color:#aaa; font-size:11px; }
 .study-goal-progress { max-width:610px; margin:0 auto 24px; }
 .study-goal-progress>div:first-child { display:flex; justify-content:space-between; gap:14px; margin-bottom:9px; font-size:13px; color:#ddd; }
@@ -26,17 +26,17 @@
 .study-today-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,.9fr); gap:24px; align-items:start; margin-bottom:30px; }
 .study-discipline h3>svg { display:inline-block; vertical-align:middle; margin-right:8px; }
 .study-agenda { display:grid; gap:12px; }
-.study-agenda-item { display:flex; gap:17px; padding:19px 16px; background:#242424; border:1px solid #424242; border-radius:12px; }
-.study-agenda-item.closed { background:#202020; border-color:#393939; }
+.study-agenda-item { display:flex; gap:17px; padding:19px 16px; background:linear-gradient(160deg,rgba(20,27,43,.9),rgba(13,18,29,.95)); border:1px solid rgba(148,163,184,.18); border-radius:12px; }
+.study-agenda-item.closed { background:rgba(13,18,29,.65); border-color:rgba(148,163,184,.12); }
 .study-agenda-item>time { flex:0 0 62px; font-size:19px; color:#e4e4e4; font-variant-numeric:tabular-nums; }
 .study-agenda-item>time small { display:block; font-size:10px; color:#aaa; line-height:1.8; margin-top:5px; }
 .study-agenda-item>div { min-width:0; flex:1; }
 .study-agenda-item h4 { font-size:15px; font-weight:500; line-height:1.8; overflow-wrap:anywhere; }
 .study-agenda-item p { font-size:12px; color:#aaa; margin-top:5px; line-height:1.8; white-space:pre-wrap; overflow-wrap:anywhere; }
 .study-agenda-item .learning-inline-actions { margin-top:12px; gap:5px; }
-.study-status { display:inline-block; padding:3px 8px; border:1px solid #505050; border-radius:5px; font-size:11px; margin-top:10px; color:#c3c3c3; }
-.study-status.completed { border-color:#5c775e; color:#b4d1b4; }
-.study-status.started,.study-status.partial { border-color:#775e3e; color:#edbd7b; }
+.study-status { display:inline-block; padding:3px 8px; border:1px solid rgba(148,163,184,.26); border-radius:5px; font-size:11px; margin-top:10px; color:#cbd5e1; }
+.study-status.completed { background:rgba(16,185,129,.12); border-color:rgba(52,211,153,.38); color:#a7f3d0; }
+.study-status.started,.study-status.partial { background:rgba(245,158,11,.12); border-color:rgba(251,191,36,.4); color:#fde68a; }
 .study-timer-panel { margin:0; min-width:0; }
 .study-timer-form { display:grid; gap:14px; margin-top:20px; }
 .study-timer-panel .form-grid { gap:12px; }
@@ -94,8 +94,8 @@
 .study-weekday-picker legend { font-size:13px; color:#bbb; margin-bottom:10px; }
 .study-weekday-picker label { position:relative; cursor:pointer; }
 .study-weekday-picker input { position:absolute; opacity:0; width:100%; height:100%; }
-.study-weekday-picker span { display:flex; justify-content:center; align-items:center; min-width:38px; height:38px; border:1px solid #555; border-radius:9px; color:#aaa; font-size:13px; }
-.study-weekday-picker input:checked+span { background:#eee; color:#222; border-color:#eee; }
+.study-weekday-picker span { display:flex; justify-content:center; align-items:center; min-width:38px; height:38px; border:1px solid rgba(148,163,184,.26); background:#0c111d; border-radius:9px; color:#94a3b8; font-size:13px; }
+.study-weekday-picker input:checked+span { background:linear-gradient(180deg,#6366f1,#4f46e5); color:#fff; border-color:rgba(165,180,252,.55); }
 .study-weekday-picker input:focus-visible+span { outline:2px solid #e8b56f; outline-offset:3px; }
 .study-day-entry { display:grid; gap:7px; padding:18px 0; border-bottom:1px solid #393939; font-size:13px; }
 .study-day-entry>span { color:#aaa; font-size:12px; }

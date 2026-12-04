@@ -82,9 +82,9 @@
 .learning-panel>h3:not(:first-child) { margin-top:25px; }
 .learning-panel>.button { margin-top:12px; }
 .learning-inline-actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
-.learning-search { display:flex; align-items:center; gap:10px; border:1px solid #3c3c3c; border-radius:10px; background:#1d1d1d; padding:3px 13px; min-width:0; color:#a0a0a0; }
+.learning-search { display:flex; align-items:center; gap:10px; border:1px solid rgba(148,163,184,.22); border-radius:10px; background:#0c111d; padding:3px 13px; min-width:0; color:#94a3b8; }
 .learning-search input { border:0; background:none; box-shadow:none; padding:10px 0; width:100%; min-width:0; font-size:15px; }
-.learning-search:focus-within { border-color:#838383; box-shadow:0 0 0 3px #ffffff06; }
+.learning-search:focus-within { border-color:#818cf8; box-shadow:0 0 0 3px rgba(99,102,241,.2); }
 .learning-course-search { max-width:620px; margin-bottom:23px; }
 .learning-course-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:18px; }
 .learning-course-card { display:flex; flex-direction:column; min-width:0; text-align:left; background:linear-gradient(145deg,#292929,#222222); border:1px solid #414141; border-radius:16px; padding:24px; box-shadow:0 8px 22px #00000012; }
@@ -141,11 +141,11 @@
 .learning-filters .learning-search { flex:1; min-width:200px; }
 .learning-filters select,.learning-panel>select { padding:10px 12px; font-size:14px; background:#1b1b1b; border-color:#454545; max-width:100%; }
 .learning-documents { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:15px; }
-.learning-document-card { min-width:0; background:#252525; border:1px solid #424242; border-radius:13px; overflow:hidden; }
-.learning-document-card:hover { border-color:#686868; }
+.learning-document-card { min-width:0; background:linear-gradient(160deg,#161f33,#101726); border:1px solid rgba(148,163,184,.2); border-radius:13px; overflow:hidden; }
+.learning-document-card:hover { border-color:rgba(129,140,248,.48); }
 .learning-document-main { display:flex; gap:13px; align-items:flex-start; width:100%; text-align:left; padding:19px 17px; }
 .learning-document-main>span:nth-child(2) { flex:1; min-width:0; }
-.learning-file-icon { display:grid; place-items:center; width:40px; height:45px; flex-shrink:0; background:#ffffff06; border:1px solid #4d4d4d; border-radius:9px; color:#c6c6c6; }
+.learning-file-icon { display:grid; place-items:center; width:40px; height:45px; flex-shrink:0; background:rgba(99,102,241,.14); border:1px solid rgba(129,140,248,.32); border-radius:9px; color:#a5b4fc; }
 .learning-document-main strong { font-size:15px; font-weight:500; color:#e0e0e0; display:block; overflow-wrap:anywhere; }
 .learning-document-main small { display:block; font-size:12px; color:#a5a5a5; margin-top:6px; }
 .learning-document-footer { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:9px 13px; border-top:1px solid #3a3a3a; }
@@ -193,9 +193,9 @@
 .learning-filter-pills { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 23px; }
 .learning-filter-pills button { border:1px solid #424242; border-radius:8px; padding:7px 10px; font-size:13px; color:#aaaaaa; }
 .learning-filter-pills .active { color:#eeeeee; background:#ffffff0c; border-color:#737373; }
-.learning-assignment-row { display:flex; align-items:center; gap:15px; padding:20px; width:100%; text-align:left; border:1px solid #414141; background:#242424; border-radius:12px; margin-bottom:13px; }
-.learning-assignment-row:hover { background:#292929; border-color:#666666; }
-.learning-assignment-icon { display:grid; place-items:center; width:40px; height:42px; flex-shrink:0; border:1px solid #515151; border-radius:10px; color:#c3c3c3; }
+.learning-assignment-row { display:flex; align-items:center; gap:15px; padding:20px; width:100%; text-align:left; border:1px solid rgba(148,163,184,.2); background:linear-gradient(160deg,#161f33,#101726); border-radius:12px; margin-bottom:13px; }
+.learning-assignment-row:hover { background:linear-gradient(160deg,#1d2842,#141d30); border-color:rgba(129,140,248,.48); }
+.learning-assignment-icon { display:grid; place-items:center; width:40px; height:42px; flex-shrink:0; border:1px solid rgba(129,140,248,.32); background:rgba(99,102,241,.14); border-radius:10px; color:#a5b4fc; }
 .learning-assignment-row>span:nth-child(2) { flex:1; min-width:0; }
 .learning-assignment-row strong { display:block; font-size:16px; font-weight:500; overflow-wrap:anywhere; }
 .learning-assignment-row small { display:block; font-size:13px; color:#a8a8a8; margin-top:6px; }
@@ -215,10 +215,10 @@
 .learning-grade-group strong { font-size:15px; font-weight:500; }
 .learning-grade-group span,.learning-grade-group>small { font-size:13px; color:#a9a9a9; }
 .learning-grade-group>small { display:block; margin-top:7px; }
-.learning-grade-table-wrap { overflow-x:auto; border:1px solid #3e3e3e; border-radius:13px; margin:22px 0; }
-.learning-grade-table { border-collapse:collapse; width:100%; min-width:680px; font-size:14px; background:#222222; }
-.learning-grade-table th { text-align:left; padding:16px 18px; font-size:13px; color:#a7a7a7; font-weight:500; border-bottom:1px solid #444444; background:#292929; }
-.learning-grade-table td { padding:16px 18px; color:#cccccc; border-bottom:1px solid #363636; vertical-align:top; }
+.learning-grade-table-wrap { overflow-x:auto; border:1px solid rgba(148,163,184,.2); border-radius:13px; margin:22px 0; }
+.learning-grade-table { border-collapse:collapse; width:100%; min-width:680px; font-size:14px; background:#101625; }
+.learning-grade-table th { text-align:left; padding:16px 18px; font-size:13px; color:#94a3b8; font-weight:500; border-bottom:1px solid rgba(148,163,184,.2); background:#161f33; }
+.learning-grade-table td { padding:16px 18px; color:#e2e8f0; border-bottom:1px solid rgba(148,163,184,.12); vertical-align:top; }
 .learning-grade-table td>button { text-align:left; }
 .learning-grade-table strong { font-weight:500; font-size:15px; }
 .learning-grade-table small { display:block; font-size:12px; color:#9d9d9d; margin-top:6px; max-width:370px; white-space:pre-wrap; }

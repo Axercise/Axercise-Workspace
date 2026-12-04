@@ -1,14 +1,14 @@
 .code-follow { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
-.code-follow-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; border-block: 1px solid #444; background: #242424; flex-shrink: 0; }
-.code-follow-badge { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font: 600 12px/1.6 var(--font-mono, monospace); color: #c6c6c6; }
-.code-follow-badge.connected { color: #b5ddc1; }
-.code-follow[data-follow-mode="paused"] .code-follow-badge { color: #ddd; }
-.code-follow-hint { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 5px 12px; font-size: 12px; color: #c1c1c1; line-height: 1.7; background: #202020; }
-.code-follow-hint span { color: #aaa; }
-.code-follow-notice { padding: 6px 12px; font-size: 13px; color: #e5d9c1; background: #2c2923; }
-.code-follow-files { display: flex; gap: 5px; overflow-x: auto; flex-shrink: 0; padding: 6px 10px; background: #242424; }
-.code-follow-files button { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 4px 8px; border: 1px solid #454545; border-radius: 5px; font-size: 12px; color: #c7c7c7; }
-.code-follow-files button[aria-pressed="true"] { background: #3b443e; border-color: #6a8a73; color: #e2efe6; }
+.code-follow-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; border-block: 1px solid rgba(148, 163, 184, 0.16); background: #101625; flex-shrink: 0; }
+.code-follow-badge { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font: 600 12px/1.6 var(--font-mono, monospace); color: #cbd5e1; }
+.code-follow-badge.connected { color: #6ee7b7; }
+.code-follow[data-follow-mode="paused"] .code-follow-badge { color: #fde68a; }
+.code-follow-hint { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 5px 12px; font-size: 12px; color: #cbd5e1; line-height: 1.7; background: #0c101b; }
+.code-follow-hint span { color: #94a3b8; }
+.code-follow-notice { padding: 6px 12px; font-size: 13px; color: #fde68a; background: rgba(245, 158, 11, 0.12); }
+.code-follow-files { display: flex; gap: 5px; overflow-x: auto; flex-shrink: 0; padding: 6px 10px; background: #0f1523; }
+.code-follow-files button { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 4px 8px; border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 5px; font-size: 12px; color: #cbd5e1; }
+.code-follow-files button[aria-pressed="true"] { background: rgba(16, 185, 129, 0.16); border-color: rgba(52, 211, 153, 0.45); color: #a7f3d0; }
 .code-follow-file { display: flex; gap: 12px; justify-content: space-between; padding: 7px 12px; font-size: 12px; border-bottom: 1px solid #424242; }
 .code-follow-file code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-follow-file span { flex-shrink: 0; color: #c4d8ca; }

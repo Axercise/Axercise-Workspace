@@ -1,7 +1,7 @@
-.utility-dock { position: fixed; right: 16px; bottom: 18px; z-index: 40; padding: 5px; background: #262626ed; border: 1px solid #ffffff25; border-radius: 13px; box-shadow: 0 6px 25px #0007; }
-.utility-dock-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; color: #bbb; }
+.utility-dock { position: fixed; right: 16px; bottom: 18px; z-index: 40; padding: 6px; background: rgba(14, 19, 32, 0.88); backdrop-filter: blur(16px) saturate(140%); border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 32px rgba(0, 0, 0, 0.55); }
+.utility-dock-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; color: #94a3b8; }
 .utility-dock-controls button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 3px; border-radius: 5px; }
-.utility-dock-controls button:hover { background: #ffffff14; color: #fff; }
+.utility-dock-controls button:hover { background: rgba(148, 163, 184, 0.14); color: #f1f5f9; }
 .utility-dock-grip { gap: 4px; cursor: grab; touch-action: none; user-select: none; font-size: 11px; }
 .utility-dock[data-dragging] { box-shadow: 0 10px 32px #0009, 0 0 15px #ffffff0d; }
 .utility-dock[data-dragging] .utility-dock-grip { cursor: grabbing; }
