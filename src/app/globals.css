@@ -77,7 +77,7 @@ input:focus,select:focus,textarea:focus {
   box-shadow: 0 0 0 3px #ffffff14;
 }
 
-button:focus-visible,a:focus-visible {
+button:focus-visible,a:focus-visible,summary:focus-visible,[role="button"]:focus-visible,[role="checkbox"]:focus-visible,[role="switch"]:focus-visible,input[type="checkbox"]:focus-visible,input[type="radio"]:focus-visible {
   border-radius: 5px;
   outline: 2px solid var(--accent);
   outline-offset: 3px;
@@ -906,6 +906,7 @@ svg {
   align-items: center;
   gap: 7px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .composer-tools .icon-button {
@@ -924,6 +925,8 @@ svg {
   box-shadow: none;
   font-size: 13px;
   width: 99px;
+  max-width: 105px;
+  flex-shrink: 1;
   color: #d8d8d8;
 }
 
@@ -1021,13 +1024,14 @@ svg {
 
 .image-attachments button {
   position: absolute;
-  right: -5px;
-  top: -5px;
+  right: -6px;
+  top: -6px;
   background: #3c3c3c;
-  color: #e4e4e4;
+  border: 1px solid #666666;
+  color: #f0f0f0;
   border-radius: 50%;
-  width: 19px;
-  height: 19px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
 }
@@ -1439,17 +1443,24 @@ svg {
 }
 
 .task-check {
+  position: relative;
   border: 1px solid #686868;
   flex-shrink: 0;
   padding: 0;
   display: grid;
   place-items: center;
   color: #1d1d1d;
-  width: 17px;
-  height: 17px;
-  border-color: #858585;
+  width: 18px;
+  height: 18px;
+  border-color: #8a8a8a;
   border-radius: 5px;
   margin-top: 5px;
+}
+
+.task-check::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
 }
 
 .task-check.checked {
@@ -1489,7 +1500,9 @@ svg {
 }
 
 .task-copy time.overdue {
-  color: #b5b5b5;
+  color: var(--danger, #f0b4b4);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
 }
 
 .task-more {
@@ -1838,9 +1851,14 @@ svg {
 
 .note-footer>button:last-child {
   margin-left: auto;
-  display: flex;
-  color: #adadad;
-  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+  color: #b8b8b8;
+  padding: 4px;
 }
 
 .note-footer>button:not(:last-child) {
@@ -2294,9 +2312,13 @@ svg {
 }
 
 .toast>button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  color: #c8c8c8;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+  color: #d4d4d4;
 }
 
 .spin {
@@ -2736,9 +2758,13 @@ input::placeholder,textarea::placeholder {
   .composer-toolbar {
     padding: 7px 10px 10px;
   }
+  .composer-tools .icon-button {
+    min-width: 38px;
+    min-height: 38px;
+  }
   .send-button {
-    height: 35px;
-    width: 35px;
+    height: 38px;
+    width: 38px;
   }
   .mobile-widget-tabs {
     margin-bottom: 12px;
@@ -3272,4 +3298,4 @@ input::placeholder,textarea::placeholder {
 .task-copy .task-calendar-label,.agenda-task-label{font-size:12px}
 
 /* Saved chat attachments */
-.chat-saved-files{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.chat-saved-files>a,.chat-file-pending{display:flex;align-items:center;gap:7px;font-size:12px;border:1px solid #ffffff22;border-radius:8px;padding:8px 10px;color:#bbb;max-width:100%;overflow-wrap:anywhere}.composer-file-attachments{display:flex;gap:7px;flex-wrap:wrap;padding:12px 14px 0}.chat-file-pending>span{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-file-pending>button{color:#999}
+.chat-saved-files{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.chat-saved-files>a,.chat-file-pending{display:flex;align-items:center;gap:7px;font-size:12px;border:1px solid #ffffff22;border-radius:8px;padding:6px 10px;color:#c2c2c2;max-width:100%;overflow-wrap:anywhere}.composer-file-attachments{display:flex;gap:7px;flex-wrap:wrap;padding:12px 14px 0}.chat-file-pending>span{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-file-pending>button{display:inline-grid;place-items:center;min-width:24px;min-height:24px;border-radius:5px;color:#bdbdbd}

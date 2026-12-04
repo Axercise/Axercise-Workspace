@@ -98,14 +98,15 @@ export function CodeWorkspace({ floating = false, floatingView = "terminal", onP
   }
 
   return <main className="code-workspace" role={floating ? "region" : undefined} aria-label="ตัวแก้โค้ดและ Terminal">
+    {!floating && <a className="skip-link" href={project ? "#code-main-area" : "#code-picker-section"}>ข้ามไปยังเนื้อหาหลัก</a>}
     <header className="code-header">
-      <div><WorkspaceBack onNavigate={leave} /><h1><Code2 size={24} />Code</h1></div>
-      <div><Link className="button button-secondary button-sm" href="/" onNavigate={onMinimize} title="ใช้หน้าอื่นโดยเก็บ Code และ CLI เป็นหน้าต่างลอย"><PictureInPicture2 size={16} />ย่อเป็นหน้าต่าง</Link><CodeAfk />{project && <Button variant="secondary" size="sm" aria-expanded={pickerOpen} disabled={choosing} onClick={() => {
+      <div><WorkspaceBack onNavigate={leave} /><h1><Code2 size={24} aria-hidden="true" />Code</h1></div>
+      <div><Link className="button button-secondary button-sm" href="/" onNavigate={onMinimize} title="ใช้หน้าอื่นโดยเก็บ Code และ CLI เป็นหน้าต่างลอย"><PictureInPicture2 size={16} aria-hidden="true" />ย่อเป็นหน้าต่าง</Link><CodeAfk />{project && <Button variant="secondary" size="sm" aria-expanded={pickerOpen} disabled={choosing} onClick={() => {
         setPickerOpen(!pickerOpen);
         if (!pickerOpen) requestAnimationFrame(() => directoryInput.current?.focus());
-      }}><FolderOpen size={16} />เปลี่ยนโปรเจกต์</Button>}<AppMenu current="code" compact onNavigate={leave} /></div>
+      }}><FolderOpen size={16} aria-hidden="true" />เปลี่ยนโปรเจกต์</Button>}<AppMenu current="code" compact onNavigate={leave} /></div>
     </header>
-    {pickerOpen && <section className="code-picker" aria-label="เปิดโปรเจกต์บนเครื่อง">
+    {pickerOpen && <section id="code-picker-section" tabIndex={-1} className="code-picker" aria-label="เปิดโปรเจกต์บนเครื่อง">
       <form onSubmit={event => { event.preventDefault(); void openFolder(directory); }}>
         <label className="field"><span>ตำแหน่งโฟลเดอร์โปรเจกต์</span><input ref={directoryInput} value={directory} onChange={event => setDirectory(event.target.value)} placeholder="C:\Projects\my-app" /></label>
         <Button type="submit" disabled={choosing || !directory.trim()}>เปิดโปรเจกต์</Button>
@@ -369,7 +370,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
       measure={() => explorer.current?.getBoundingClientRect().width || 260}
       bounds={() => ({ min: 110, max: Math.max(110, Math.min(650, (layout.current?.clientWidth || window.innerWidth) - 320)) })}
       onChange={setExplorerWidth} />
-    <section className="code-main" aria-label="ตัวแก้โค้ด">
+    <section id="code-main-area" tabIndex={-1} className="code-main" aria-label="ตัวแก้โค้ด">
       <div className="code-project-actions"><Button variant="secondary" size="sm" onClick={() => setGitOpen(true)}><GitBranch size={15} />Git / Versions</Button><Button variant="secondary" size="sm" onClick={() => setReviewOpen(true)}><ShieldCheck size={15} />ตรวจงาน → main</Button><Button variant="secondary" size="sm" aria-expanded={terminalPanel === "visible"} onClick={() => setTerminalPanel(value => value === "visible" ? "hidden" : "visible")}><Terminal size={16} />Terminal</Button><Button variant={following ? "default" : "secondary"} size="sm" aria-pressed={following} onClick={() => void run(toggleFollow)}><Radio size={15} />{following ? "ปิดติดตาม AI" : "ติดตาม AI"}</Button><Button variant={browserOpen ? "default" : "secondary"} size="sm" aria-expanded={browserOpen} onClick={() => setBrowserOpen(value => !value)}><Globe size={15} />Browser</Button></div>
       <div className="code-editor-browser">
       <div className="code-editing-area">
@@ -384,11 +385,11 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
         <div className="code-tools">
           <span title={tab.path}>{tab.path}</span>
           <Button size="sm" disabled={saving || !dirty(tab) || !!suggested} onClick={() => void save()}><Save size={15} />เซฟ <kbd>Ctrl+S</kbd></Button>
-          <Button variant="secondary" size="sm" onClick={() => void run(async () => {
+          <Button variant="secondary" size="sm" aria-expanded={!!versions} onClick={() => void run(async () => {
             if (versions) { setHistory(undefined); setComparison(undefined); }
             else setHistory({ path: tab.path, items: await get<CodeVersion[]>("versions", project.id, tab.path) });
-          })}><GitCompareArrows size={15} />Diff</Button>
-          <Button variant="secondary" size="sm" onClick={() => setAiOpen(value => !value)}><Sparkles size={15} />Developer</Button>
+          })}><GitCompareArrows size={15} aria-hidden="true" />Diff</Button>
+          <Button variant="secondary" size="sm" aria-expanded={aiOpen} onClick={() => setAiOpen(value => !value)}><Sparkles size={15} aria-hidden="true" />Developer</Button>
         </div>
         {versions && <div className="code-versions">
           <label className="field"><span>เทียบกับ</span><select defaultValue="" onChange={event => { if (event.target.value) void run(() => compare(event.target.value)); else setComparison(undefined); }}>
