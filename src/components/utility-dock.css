@@ -1,12 +1,70 @@
-.utility-dock { position: fixed; right: 16px; bottom: 18px; z-index: 40; padding: 6px; background: rgba(14, 19, 32, 0.88); backdrop-filter: blur(16px) saturate(140%); border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 14px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 32px rgba(0, 0, 0, 0.55); }
-.utility-dock-controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; color: #94a3b8; }
-.utility-dock-controls button { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 3px; border-radius: 5px; }
-.utility-dock-controls button:hover { background: rgba(148, 163, 184, 0.14); color: #f1f5f9; }
-.utility-dock-grip { gap: 4px; cursor: grab; touch-action: none; user-select: none; font-size: 11px; }
-.utility-dock[data-dragging] { box-shadow: 0 10px 32px #0009, 0 0 15px #ffffff0d; }
+.utility-dock {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 6px;
+  background: rgba(14, 19, 32, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 13px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.52);
+}
+.utility-dock-grip,
+.utility-dock-hide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 36px;
+  padding: 0;
+  border-radius: 7px;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+.utility-dock-grip { cursor: grab; touch-action: none; user-select: none; }
+.utility-dock-grip:hover,
+.utility-dock-hide:hover { background: rgba(148, 163, 184, 0.14); color: #f1f5f9; }
+.utility-dock[data-dragging] { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65), 0 0 18px rgba(99, 102, 241, 0.24); }
 .utility-dock[data-dragging] .utility-dock-grip { cursor: grabbing; }
-.utility-dock-actions { display: flex; align-items: center; gap: 8px; }
-.utility-dock :is(.notification-launcher, .health-launcher, .afk-launcher) { position: relative; right: auto; bottom: auto; width: 42px; height: 42px; border-radius: 10px; box-shadow: none; }
-.utility-dock[data-hidden="true"], .utility-dock[data-hidden="true"] .utility-dock-actions { display: contents; }
-.utility-dock[data-hidden="true"] :is(.utility-dock-controls, .notification-launcher, .health-launcher, .afk-launcher) { display: none; }
-.utility-dock button:focus-visible { outline: 2px solid #eee; outline-offset: 2px; }
+.utility-dock-actions { display: flex; align-items: center; gap: 6px; }
+.utility-dock .utility-dock-actions > :is(.notification-launcher, .health-launcher, .afk-launcher) {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  top: auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.utility-dock[data-hidden="true"],
+.utility-dock[data-hidden="true"] .utility-dock-actions { display: contents; }
+.utility-dock[data-hidden="true"] :is(.utility-dock-grip, .utility-dock-hide, .notification-launcher, .health-launcher, .afk-launcher) { display: none; }
+.utility-dock-restore {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(14, 19, 32, 0.86);
+  color: #a5b4fc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.45);
+  opacity: 0.78;
+  transition: opacity 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.utility-dock-restore:hover {
+  opacity: 1;
+  color: #ffffff;
+  border-color: rgba(129, 140, 248, 0.6);
+  transform: translateY(-1px);
+}
+.utility-dock button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }

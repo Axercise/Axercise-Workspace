@@ -267,7 +267,7 @@ export function AiAfk() {
 /** Floating launcher shown in the status dock on every page. */
 export function AfkLauncher() {
   return <button type="button" className="afk-launcher" aria-label="เปิดโหมด AFK · AI is running" title="โหมด AFK (Ctrl+Alt+A) · Esc เพื่อกลับ" onClick={openAfk}>
-    <Moon size={16} aria-hidden="true" />
+    <Moon size={14} aria-hidden="true" />
     <span>AFK</span>
   </button>;
 }

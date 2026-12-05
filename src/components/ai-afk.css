@@ -84,9 +84,9 @@
   align-items: center;
   justify-content: center;
   gap: 1px;
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   border: 1px solid rgba(148, 163, 184, .28);
   background: linear-gradient(155deg, #1b2438, #111726);
   color: #c7d2fe;
@@ -94,7 +94,7 @@
   cursor: pointer;
   transition: border-color 150ms ease, color 150ms ease, background 150ms ease, box-shadow 150ms ease;
 }
-.afk-launcher span { font-size: 9px; font-weight: 700; letter-spacing: .06em; line-height: 1; }
+.afk-launcher span { font-size: 8.5px; font-weight: 700; letter-spacing: .05em; line-height: 1; }
 .afk-launcher:hover { background: linear-gradient(155deg, #24304a, #172033); border-color: rgba(129, 140, 248, .6); color: #fff; box-shadow: 0 0 16px rgba(99, 102, 241, .32); }
 
 @keyframes ai-afk-fly-ltr {
