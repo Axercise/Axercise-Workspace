@@ -1,0 +1,133 @@
+.ai-afk {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 24px;
+  margin: 0;
+  overflow: hidden;
+  color: #e2e8f0;
+  outline: none;
+  user-select: none;
+  cursor: default;
+  background:
+    radial-gradient(660px 460px at 50% 42%, color-mix(in srgb, var(--afk-glow, #6366f1) 28%, transparent), transparent 72%),
+    radial-gradient(420px 300px at 50% 56%, color-mix(in srgb, var(--afk-glow, #6366f1) 14%, transparent), transparent 76%),
+    #05070c;
+  transition: background 900ms ease;
+}
+.ai-afk[hidden] { display: none; }
+.ai-afk::backdrop { background: #05070c; }
+.ai-afk-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 20%, #ffffffb0, transparent 60%),
+    radial-gradient(1.2px 1.2px at 28% 74%, #ffffff80, transparent 60%),
+    radial-gradient(1.8px 1.8px at 46% 12%, #c7d2feaa, transparent 60%),
+    radial-gradient(1.2px 1.2px at 64% 82%, #ffffff90, transparent 60%),
+    radial-gradient(1.6px 1.6px at 78% 26%, #a5f3fcaa, transparent 60%),
+    radial-gradient(1.2px 1.2px at 90% 64%, #ffffff80, transparent 60%),
+    radial-gradient(1.4px 1.4px at 8% 88%, #fde68a99, transparent 60%),
+    radial-gradient(1.4px 1.4px at 56% 46%, #ffffff60, transparent 60%),
+    radial-gradient(1.5px 1.5px at 20% 44%, #f5d0fe88, transparent 60%),
+    radial-gradient(1.5px 1.5px at 84% 16%, #bae6fd99, transparent 60%);
+  animation: ai-afk-twinkle-bg 5s ease-in-out infinite alternate;
+}
+.ai-afk-scene { position: relative; display: grid; justify-items: center; gap: 12px; margin: 0; text-align: center; }
+.ai-afk-stage { position: relative; width: min(340px, 76vw, 46dvh); aspect-ratio: 1; }
+.ai-afk-orbit { position: absolute; inset: 0; pointer-events: none; }
+.ai-afk-orbit i { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--afk-glow) 60%, #ffffff); box-shadow: 0 0 12px var(--afk-glow); animation: ai-afk-spark 2.6s ease-in-out infinite; }
+.ai-afk-orbit i:nth-child(1) { left: 10%; top: 20%; }
+.ai-afk-orbit i:nth-child(2) { right: 10%; top: 26%; width: 5px; height: 5px; animation-delay: .65s; }
+.ai-afk-orbit i:nth-child(3) { left: 16%; bottom: 24%; width: 5px; height: 5px; animation-delay: 1.3s; }
+.ai-afk-orbit i:nth-child(4) { right: 14%; bottom: 20%; width: 6px; height: 6px; animation-delay: 1.95s; }
+.ai-afk-flyer { position: absolute; inset: 0; animation: ai-afk-fly-ltr 4.6s cubic-bezier(.42, .05, .36, 1) both; }
+.ai-afk-flyer[data-dir="rtl"] { animation-name: ai-afk-fly-rtl; }
+.ai-afk-bob { width: 100%; height: 100%; animation: ai-afk-bob 1.55s ease-in-out infinite; }
+.ai-afk-mascot { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 18px 34px color-mix(in srgb, var(--afk-glow) 52%, transparent)); }
+.ai-afk-shadow { position: absolute; left: 50%; bottom: 2%; width: 42%; height: 7%; border-radius: 50%; transform: translateX(-50%); background: color-mix(in srgb, var(--afk-glow) 46%, transparent); filter: blur(10px); animation: ai-afk-shadow 1.55s ease-in-out infinite; }
+.ai-afk-trail { position: absolute; left: -2%; top: 52%; display: flex; gap: 9px; }
+.ai-afk-flyer[data-dir="rtl"] .ai-afk-trail { left: auto; right: -2%; flex-direction: row-reverse; }
+.ai-afk-trail i { width: 9px; height: 9px; border-radius: 50%; background: var(--afk-glow); box-shadow: 0 0 14px var(--afk-glow); animation: ai-afk-trail-ltr .9s ease-out infinite; }
+.ai-afk-flyer[data-dir="rtl"] .ai-afk-trail i { animation-name: ai-afk-trail-rtl; }
+.ai-afk-trail i:nth-child(2) { animation-delay: .15s; width: 7px; height: 7px; }
+.ai-afk-trail i:nth-child(3) { animation-delay: .3s; width: 5px; height: 5px; }
+.ai-afk-wing-left { transform-box: fill-box; transform-origin: 100% 50%; animation: ai-afk-flap-l .28s ease-in-out infinite alternate; }
+.ai-afk-wing-right { transform-box: fill-box; transform-origin: 0% 50%; animation: ai-afk-flap-r .28s ease-in-out infinite alternate; }
+.ai-afk-paws { transform-box: fill-box; transform-origin: center top; animation: ai-afk-paws .75s ease-in-out infinite alternate; }
+.ai-afk-eyes { transform-box: fill-box; transform-origin: center; animation: ai-afk-blink 3.4s infinite; }
+.ai-afk-antenna, .ai-afk-halo { animation: ai-afk-pulse 1.8s ease-in-out infinite; }
+.ai-afk-twinkle { transform-box: fill-box; transform-origin: center; animation: ai-afk-spin 2.4s ease-in-out infinite; }
+.ai-afk-spout { transform-box: fill-box; transform-origin: center bottom; animation: ai-afk-spout 1.15s ease-in-out infinite; }
+.ai-afk-name { display: grid; gap: 2px; animation: ai-afk-name 4.6s ease both; }
+.ai-afk-name strong { font-size: clamp(22px, 2.6vw, 30px); font-weight: 700; color: #fff; letter-spacing: -.01em; }
+.ai-afk-name span { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: color-mix(in srgb, var(--afk-glow) 65%, #ffffff); }
+.ai-afk-scene figcaption { font-family: Consolas, "Cascadia Mono", monospace; font-size: clamp(17px, 2vw, 22px); line-height: 1.6; letter-spacing: .03em; color: #e2e8f0; }
+.ai-afk-dots span { animation: ai-afk-dot 1.8s ease-in-out infinite; }
+.ai-afk-dots span:nth-child(2) { animation-delay: .2s; }
+.ai-afk-dots span:nth-child(3) { animation-delay: .4s; }
+.ai-afk-pips { display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap; justify-content: center; }
+.ai-afk-pips i { width: 7px; height: 7px; border-radius: 999px; background: #334155; transition: width 300ms ease, background 300ms ease, box-shadow 300ms ease; }
+.ai-afk-pips i[data-active] { width: 22px; background: var(--pip); box-shadow: 0 0 10px var(--pip); }
+.ai-afk-exit { margin-top: 10px; padding: 7px 16px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, .28); background: rgba(15, 23, 42, .65); color: #94a3b8; font-size: 12px; cursor: pointer; transition: color 150ms ease, border-color 150ms ease, background 150ms ease; }
+.ai-afk-exit:hover { color: #f8fafc; border-color: rgba(129, 140, 248, .6); background: rgba(30, 41, 59, .78); }
+.ai-afk-exit:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; color: #f8fafc; }
+
+.afk-launcher {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, .28);
+  background: linear-gradient(155deg, #1b2438, #111726);
+  color: #c7d2fe;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.afk-launcher span { font-size: 9px; font-weight: 700; letter-spacing: .06em; line-height: 1; }
+.afk-launcher:hover { background: linear-gradient(155deg, #24304a, #172033); border-color: rgba(129, 140, 248, .6); color: #fff; box-shadow: 0 0 16px rgba(99, 102, 241, .32); }
+
+@keyframes ai-afk-fly-ltr {
+  0% { transform: translate(-75vw, 54px) rotate(-14deg) scale(.68); opacity: 0; }
+  16% { transform: translate(0, 0) rotate(5deg) scale(1.04); opacity: 1; }
+  24% { transform: translate(0, 0) rotate(0) scale(1); }
+  80% { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; }
+  100% { transform: translate(75vw, -64px) rotate(15deg) scale(.68); opacity: 0; }
+}
+@keyframes ai-afk-fly-rtl {
+  0% { transform: translate(75vw, 54px) rotate(14deg) scale(.68); opacity: 0; }
+  16% { transform: translate(0, 0) rotate(-5deg) scale(1.04); opacity: 1; }
+  24% { transform: translate(0, 0) rotate(0) scale(1); }
+  80% { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; }
+  100% { transform: translate(-75vw, -64px) rotate(-15deg) scale(.68); opacity: 0; }
+}
+@keyframes ai-afk-name { 0%, 12% { opacity: 0; transform: translateY(6px); } 22%, 82% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-4px); } }
+@keyframes ai-afk-bob { 0%, 100% { transform: translateY(0) rotate(-1.6deg); } 50% { transform: translateY(-13px) rotate(1.6deg); } }
+@keyframes ai-afk-shadow { 0%, 100% { transform: translateX(-50%) scaleX(1); opacity: .9; } 50% { transform: translateX(-50%) scaleX(.76); opacity: .5; } }
+@keyframes ai-afk-trail-ltr { 0% { opacity: .9; transform: translateX(0); } 100% { opacity: 0; transform: translateX(-24px) scale(.45); } }
+@keyframes ai-afk-trail-rtl { 0% { opacity: .9; transform: translateX(0); } 100% { opacity: 0; transform: translateX(24px) scale(.45); } }
+@keyframes ai-afk-flap-l { from { transform: rotate(18deg); } to { transform: rotate(-24deg); } }
+@keyframes ai-afk-flap-r { from { transform: rotate(-18deg); } to { transform: rotate(24deg); } }
+@keyframes ai-afk-paws { from { transform: translateY(0) rotate(-3deg); } to { transform: translateY(-3px) rotate(3deg); } }
+@keyframes ai-afk-blink { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.08); } }
+@keyframes ai-afk-pulse { 50% { opacity: .55; } }
+@keyframes ai-afk-spin { 0%, 100% { transform: rotate(0) scale(1); } 50% { transform: rotate(20deg) scale(1.14); } }
+@keyframes ai-afk-spout { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.2); } }
+@keyframes ai-afk-spark { 0%, 100% { opacity: .25; transform: scale(.7) translateY(0); } 50% { opacity: 1; transform: scale(1.25) translateY(-8px); } }
+@keyframes ai-afk-dot { 0%, 70%, 100% { opacity: .3; } 35% { opacity: 1; } }
+@keyframes ai-afk-twinkle-bg { from { opacity: .55; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-afk *, .ai-afk *::before, .ai-afk *::after { animation: none !important; }
+  .ai-afk { transition: none; }
+}

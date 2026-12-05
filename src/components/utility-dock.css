@@ -6,7 +6,7 @@
 .utility-dock[data-dragging] { box-shadow: 0 10px 32px #0009, 0 0 15px #ffffff0d; }
 .utility-dock[data-dragging] .utility-dock-grip { cursor: grabbing; }
 .utility-dock-actions { display: flex; align-items: center; gap: 8px; }
-.utility-dock :is(.notification-launcher, .health-launcher) { position: relative; right: auto; bottom: auto; width: 42px; height: 42px; border-radius: 10px; box-shadow: none; }
+.utility-dock :is(.notification-launcher, .health-launcher, .afk-launcher) { position: relative; right: auto; bottom: auto; width: 42px; height: 42px; border-radius: 10px; box-shadow: none; }
 .utility-dock[data-hidden="true"], .utility-dock[data-hidden="true"] .utility-dock-actions { display: contents; }
-.utility-dock[data-hidden="true"] :is(.utility-dock-controls, .notification-launcher, .health-launcher) { display: none; }
+.utility-dock[data-hidden="true"] :is(.utility-dock-controls, .notification-launcher, .health-launcher, .afk-launcher) { display: none; }
 .utility-dock button:focus-visible { outline: 2px solid #eee; outline-offset: 2px; }
