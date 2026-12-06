@@ -76,15 +76,31 @@ test("local origin, provider IDs, key fields and endpoint URLs are validated bef
   assert.equal(called, 0);
 });
 
-test("Gemini discovery authenticates in headers, paginates and excludes embedding models", async t => {
+test("Gemini discovery authenticates in headers, paginates and excludes non-chat models", async t => {
   connect("gemini"); let calls = 0;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input)); calls++;
     assert.equal(url.origin, "https://generativelanguage.googleapis.com");
     assert.equal(new Headers(init?.headers).get("x-goog-api-key"), keyFor("gemini"));
     assert.equal(url.searchParams.has("key"), false); assert.equal(init?.redirect, "error");
-    return Response.json(url.searchParams.has("pageToken") ? { models: [{ name: "models/gemini-second", supportedGenerationMethods: ["generateContent"] }] } : {
-      models: [{ name: "models/gemini-first", displayName: "First chat model", supportedGenerationMethods: ["generateContent"] }, { name: "models/embedding-only", supportedGenerationMethods: ["embedContent"] }], nextPageToken: "next-fixture",
+    return Response.json(url.searchParams.has("pageToken") ? {
+      models: [
+        { name: "models/gemini-second", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/antigravity-preview-latest", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/deep-research-preview-04-2026", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-3.1-flash-image", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/nano-banana-pro-preview", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/lyria-3.5", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/genie-4", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-robotics-er-2-preview", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/gemini-2.5-computer-use-preview-10-2025", supportedGenerationMethods: ["generateContent"] },
+      ],
+    } : {
+      models: [
+        { name: "models/gemini-first", displayName: "First chat model", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/embedding-only", supportedGenerationMethods: ["embedContent"] },
+      ],
+      nextPageToken: "next-fixture",
     });
   });
   assert.deepEqual((await providerModels("gemini", "hermes", true)).map(row => row.id), ["gemini-first", "gemini-second"]);
@@ -274,18 +290,31 @@ test("chat stream error helpers surface message fields, translate Hermes failure
   const { detectChatFailure, extractStreamError, preferredModelForProvider } = await import("../src/lib/ai");
   assert.match(extractStreamError({ message: "Gemini HTTP 503 (UNAVAILABLE): high demand" }), /HTTP 503/);
   assert.match(extractStreamError({ error: "HTTP 429 RESOURCE_EXHAUSTED limit: 0 free tier" }), /Free Tier/);
+  assert.match(extractStreamError({ error: "Gemini HTTP 429 RESOURCE_EXHAUSTED generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon" }), /gemini-4-neon.*Billing/i);
+  assert.match(extractStreamError({ error: "Gemini HTTP 400 (INVALID_ARGUMENT): This model only supports Interactions API." }), /Interactions API/);
   assert.match(extractStreamError({ error: { message: "Bearer secret_token_1234567890 failed" } }), /\[redacted\]/);
   assert.equal(extractStreamError({ error: { message: "Bearer secret_token_1234567890 failed" } }).includes("secret_token_1234567890"), false);
+  const aqSecret = "AQ.Ab8FixtureSecretKeyValue1234567890abcdef";
+  assert.match(extractStreamError({ error: `Request failed with key ${aqSecret}` }), /\[redacted\]/);
+  assert.equal(extractStreamError({ error: `Request failed with key ${aqSecret}` }).includes(aqSecret), false);
   assert.match(detectChatFailure("API call failed after 3 retries: Gemini HTTP 503 (UNAVAILABLE): This model is currently experiencing high demand.") || "", /HTTP 503/);
   assert.match(detectChatFailure("⚠️ Provider authentication failed: HTTP 401 Unauthorized") || "", /401\/403/);
+  assert.match(detectChatFailure("Billing or credits exhausted: Gemini HTTP 429 limit: 0 on Free Tier") || "", /Free Tier/);
   assert.equal(detectChatFailure("สวัสดีครับ มีอะไรให้ช่วยไหม"), null);
   const providers = [
     { id: "gemini", label: "Google Gemini", configured: true, keyConfigured: true, baseUrl: "", model: "gemini-3.6-flash", accounts: [] },
     { id: "openrouter", label: "OpenRouter", configured: true, keyConfigured: true, baseUrl: "", model: "", accounts: [] },
     { id: "openai-codex", label: "ChatGPT / Codex", configured: true, keyConfigured: false, baseUrl: "", model: "", accounts: [] },
   ];
-  const catalog = [{ id: "gpt-5.4", provider: "openai-codex", label: "GPT-5.4" }, { id: "anthropic/paid-model", provider: "openrouter", label: "Paid" }];
+  const catalog = [
+    { id: "gpt-5.4", provider: "openai-codex", label: "GPT-5.4" },
+    { id: "anthropic/paid-model", provider: "openrouter", label: "Paid" },
+    { id: "gemini-2.5-flash", provider: "gemini", label: "Gemini 2.5 Flash" },
+    { id: "gemini-3.5-flash-lite", provider: "gemini", label: "Gemini 3.5 Flash Lite" },
+    { id: "gemini-4-neon", provider: "gemini", label: "Gemini 4 Neon" },
+  ];
   assert.equal(preferredModelForProvider("gemini", providers, catalog, "gemini", "gemini-3.6-flash"), "gemini-3.6-flash");
+  assert.equal(preferredModelForProvider("gemini", undefined, catalog), "gemini-3.5-flash-lite");
   assert.equal(preferredModelForProvider("openai-codex", providers, catalog, "gemini", "gemini-3.6-flash"), "gpt-5.4");
   assert.equal(preferredModelForProvider("openrouter", providers, catalog, "gemini", "gemini-3.6-flash"), "openrouter/free");
 });
@@ -307,6 +336,7 @@ test("manual model live test validates requests, classifies 503/429/404/402 clea
       if (mode === "ok") return Response.json({ candidates: [{ content: { parts: [{ text: "OK" }] } }] });
       if (mode === "503") return Response.json({ error: { code: 503, message: `high demand ${keyFor("gemini")}`, status: "UNAVAILABLE" } }, { status: 503 });
       if (mode === "429-free") return Response.json({ error: { code: 429, message: "limit: 0 on Free Tier", status: "RESOURCE_EXHAUSTED" } }, { status: 429 });
+      if (mode === "400-interactions") return Response.json({ error: { code: 400, message: "This model only supports Interactions API.", status: "INVALID_ARGUMENT" } }, { status: 400 });
       return Response.json({ error: { code: 404, message: "not found", status: "NOT_FOUND" } }, { status: 404 });
     }
     if (url.origin === "https://api.anthropic.com") {
@@ -335,7 +365,14 @@ test("manual model live test validates requests, classifies 503/429/404/402 clea
   mode = "429-free";
   const r429 = await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-4-carbon" }));
   assert.equal(r429.status, 429);
-  assert.match(await r429.text(), /Free Tier/);
+  const t429 = await r429.text();
+  assert.match(t429, /Free Tier/);
+  assert.match(t429, /gemini-4-neon.*Billing/);
+
+  mode = "400-interactions";
+  const r400 = await testModel(request("/api/ai/test", { provider: "gemini", model: "antigravity-preview-latest" }));
+  assert.equal(r400.status, 400);
+  assert.match(await r400.text(), /Interactions API/);
 
   mode = "404";
   const r404 = await testModel(request("/api/ai/test", { provider: "gemini", model: "gemini-2.5-flash" }));

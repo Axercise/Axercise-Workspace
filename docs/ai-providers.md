@@ -19,7 +19,7 @@
 | DeepSeek | API Key จาก [DeepSeek Platform](https://platform.deepseek.com/api_keys) |
 | Custom / OpenAI-compatible | Base URL และ API Key ของบริการนั้น เว้น Key ว่างได้สำหรับ local server ที่ไม่บังคับยืนยันตัวตน |
 
-Gemini ใช้ AI Studio API Key ไม่ใช่ล็อกอินสมาชิก Gemini ส่วน Qwen OAuth แบบเดิมยุติบริการแล้ว ให้ใช้ Qwen Cloud แทน ดูวิธีและสิทธิ์ของแต่ละบัญชีใน [คู่มือ Providers ของ Hermes](https://hermes-agent.nousresearch.com/docs/integrations/providers) โควตา ค่าใช้จ่าย และการรองรับเครื่องมือ/ภาพขึ้นอยู่กับบัญชีและโมเดลที่เลือก
+Gemini ใช้ AI Studio API Key (รองรับทั้งรูปแบบใหม่ `AQ.` และ `AIza`) ไม่ใช่ล็อกอินสมาชิก Gemini บัญชี Google AI Studio Free Tier ใช้ได้เฉพาะโมเดลที่เปิดโควตาฟรี เช่น `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite` และ `gemini-4-hydrogen` ส่วนโมเดลกลุ่ม Paid เช่น `gemini-4-neon`, `gemini-4-carbon` และกลุ่ม Pro จะคืนค่า HTTP 429 (`limit: 0`) จนกว่าจะเปิด Billing ใน Google AI Studio หรือเลือกใช้งานผ่าน OpenRouter (`google/gemini-4-neon`, `google/gemini-4-carbon`) ส่วน Qwen OAuth แบบเดิมยุติบริการแล้ว ให้ใช้ Qwen Cloud แทน ดูวิธีและสิทธิ์ของแต่ละบัญชีใน [คู่มือ Providers ของ Hermes](https://hermes-agent.nousresearch.com/docs/integrations/providers) โควตา ค่าใช้จ่าย และการรองรับเครื่องมือ/ภาพขึ้นอยู่กับบัญชีและโมเดลที่เลือก
 
 Custom endpoint ต้องรองรับ OpenAI-compatible chat completions เช่น `https://your-api.example/v1` หรือ `http://127.0.0.1:1234/v1` สำหรับบริการในเครื่อง การเชื่อม server ภายนอกใช้ HTTPS ใส่ Key ในช่อง Key แยกจาก URL
 

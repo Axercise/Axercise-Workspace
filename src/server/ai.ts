@@ -86,7 +86,10 @@ async function readCatalog(url: string, headers: Record<string, string>): Promis
 function textModel(id: string, provider: string, row: Record<string, any>) {
   if (row.lifecycle === "retired" || /(?:embedding|embed-|rerank|whisper|transcri|(?:^|[-/])tts(?:[-/]|$)|realtime|dall-e|gpt-image|imagen|veo-|grok-imagine|wan[0-9])/i.test(id)) return false;
   if (Array.isArray(row.architecture?.output_modalities) && !row.architecture.output_modalities.includes("text")) return false;
-  if (provider === "gemini" && Array.isArray(row.supportedGenerationMethods) && !row.supportedGenerationMethods.includes("generateContent")) return false;
+  if (provider === "gemini") {
+    if (Array.isArray(row.supportedGenerationMethods) && !row.supportedGenerationMethods.includes("generateContent")) return false;
+    if (/(?:^|[-/])(?:image|nano-banana|lyria|genie|antigravity|deep-research|robotics|computer-use)(?:[-/0-9.]|$)/i.test(id)) return false;
+  }
   return provider !== "openai-api" || /^(gpt-|chatgpt-|o\d|codex-)/.test(id);
 }
 
@@ -180,17 +183,25 @@ const modelTestRequest = z.object({
   agent: z.enum(["hermes", "secretary", "developer"]).default("hermes"),
 }).strict();
 
-function modelTestFailure(status: number, snippet: string): never {
+function modelTestFailure(status: number, snippet: string, provider?: AIProviderId): never {
   if (status === 503 || status === 529) throw new AppError(`โมเดลนี้ฝั่งผู้ให้บริการกำลังโหลดสูงชั่วคราว (HTTP ${status}) ลองใหม่ภายหลังหรือเลือกโมเดลอื่น`, 503);
   if (status === 429) {
-    if (/limit:\s*0|free[_\s-]?tier/i.test(snippet)) throw new AppError("บัญชี Free Tier ไม่มีโควตาสำหรับโมเดลนี้ (HTTP 429) กรุณาเลือกโมเดลที่รองรับ Free Tier หรือเปิด Billing", 429);
+    if (/limit:\s*0|free[_\s-]?tier/i.test(snippet)) {
+      if (provider === "gemini") {
+        throw new AppError("บัญชี Google AI Studio Free Tier ไม่มีโควตาสำหรับโมเดลนี้ (limit: 0, HTTP 429) โมเดลกลุ่ม Paid เช่น gemini-4-neon, gemini-4-carbon หรือ Pro ต้องเปิด Billing ใน Google AI Studio ก่อน ส่วน Free Tier ใช้ได้ เช่น gemini-3.5-flash-lite, gemini-3.1-flash-lite หรือ gemini-4-hydrogen", 429);
+      }
+      throw new AppError("บัญชี Free Tier ไม่มีโควตาสำหรับโมเดลนี้ (HTTP 429) กรุณาเลือกโมเดลที่รองรับ Free Tier หรือเปิด Billing", 429);
+    }
     throw new AppError("ผู้ให้บริการจำกัดอัตราการเรียกหรือโควตาเต็มชั่วคราว (HTTP 429) กรุณารอสักครู่หรือเลือกโมเดลอื่น", 429);
   }
   if (status === 404) throw new AppError("ไม่พบโมเดลนี้หรือผู้ให้บริการปิดการเข้าถึงสำหรับบัญชีใหม่แล้ว (HTTP 404)", 404);
   if (status === 402) throw new AppError("บัญชีผู้ให้บริการต้องมีเครดิตเพิ่มเติมสำหรับโมเดลนี้ (HTTP 402)", 402);
   if (status === 401) throw new AppError("API Key ไม่ถูกต้องหรือหมดอายุ (HTTP 401) กรุณาตรวจ Key อีกครั้ง", 401);
   if (status === 403) throw new AppError("บัญชีไม่มีสิทธิ์ใช้งานโมเดลนี้ (HTTP 403)", 403);
-  if (status === 400) throw new AppError("โมเดลนี้ไม่รองรับคำขอสนทนาแบบข้อความหรือชื่อโมเดลไม่ถูกต้อง (HTTP 400)", 400);
+  if (status === 400) {
+    if (/interactions\s+api/i.test(snippet)) throw new AppError("โมเดลนี้รองรับเฉพาะ Interactions API ไม่รองรับการสนทนาแบบข้อความ (HTTP 400) กรุณาเลือกโมเดลสนทนาอื่น", 400);
+    throw new AppError("โมเดลนี้ไม่รองรับคำขอสนทนาแบบข้อความหรือชื่อโมเดลไม่ถูกต้อง (HTTP 400)", 400);
+  }
   throw new AppError(`โมเดลยังไม่พร้อมตอบกลับ (HTTP ${status}) ลองใหม่หรือเลือกโมเดลอื่น`, 502);
 }
 
@@ -239,7 +250,7 @@ export async function testAIModel(input: unknown) {
     const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(35000) });
     const raw = (await response.text()).slice(0, 4096);
     const safe = key ? raw.split(key).join("[redacted]") : raw;
-    if (!response.ok) modelTestFailure(response.status, safe);
+    if (!response.ok) modelTestFailure(response.status, safe, value.provider);
     const latencyMs = Date.now() - started;
     return { ok: true, provider: value.provider, model: value.model, latencyMs, message: `โมเดล ${value.model} ตอบกลับได้ปกติ (${latencyMs} ms)` };
   } catch (error) {

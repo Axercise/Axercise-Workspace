@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ExternalLink, KeyRound, Loader2, LogIn, RotateCw, Trash2 } from "lucide-react";
 import { api } from "@/lib/client";
-import { AI_PROVIDERS, type AISettings, type AIModelCatalog } from "@/lib/ai";
+import { AI_PROVIDERS, preferredModelForProvider, type AISettings, type AIModelCatalog } from "@/lib/ai";
 import { QWEN_ENDPOINTS } from "../../bin/ai-providers.mjs";
 import type { ModelOption } from "@/lib/types";
 import { Button } from "./ui/button";
@@ -56,7 +56,7 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
       const result = await api<AIModelCatalog>(`/api/ai/models?provider=${encodeURIComponent(selected)}&refresh=${force ? "1" : "0"}`);
       if (sequence !== request.current) return;
       setModels(result.models);
-      setModel(current => current || result.models[0]?.id || "");
+      setModel(current => current || preferredModelForProvider(selected, undefined, result.models) || result.models[0]?.id || "");
     } catch (cause) { if (sequence === request.current) setCatalogError((cause as Error).message); }
     finally { if (sequence === request.current) setLoadingModels(false); }
   }
@@ -121,7 +121,7 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
           {connection?.configured && <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => { if (confirm("ลบ API Key/Endpoint ของค่ายนี้ออกจาก Workspace? บัญชี OAuth ใน Hermes จะยังอยู่")) void action("remove", async () => { setData(await api<AISettings>("/api/ai/providers", { method: "POST", body: JSON.stringify({ action: "remove", provider }) })); setKey(""); setModels([]); setMessage("ลบ Key/Endpoint แล้ว"); onSaved(); }); }}><Trash2 size={14} />ลบ Key</Button>}
         </div>
       </>}
-      {provider === "gemini" && <p className="ai-help">ใช้ Key จาก Google AI Studio บัญชี Gemini แบบสมัครสมาชิกใช้ล็อกอินแทน API Key ไม่ได้</p>}
+      {provider === "gemini" && <p className="ai-help">ใช้ API Key จาก Google AI Studio (รองรับทั้งรูปแบบ AQ. และ AIza; บัญชีสมาชิก Gemini ใช้ล็อกอินแทน API Key ไม่ได้) — บัญชี Free Tier ใช้ได้เฉพาะบางโมเดล เช่น <code>gemini-3.5-flash-lite</code>, <code>gemini-3.1-flash-lite</code>, <code>gemini-4-hydrogen</code> ส่วน <code>gemini-4-neon</code>, <code>gemini-4-carbon</code> และกลุ่ม Pro ต้องเปิด Billing ใน Google AI Studio ก่อน (หรือใช้งานผ่าน OpenRouter)</p>}
       {provider === "openrouter" && <div className="ai-account-login"><span>หรือเชื่อมด้วยบัญชีของคุณ</span><Button variant="secondary" size="sm" disabled={!!busy} onClick={openRouterLogin}><LogIn size={15} />เข้าสู่ระบบ OpenRouter</Button></div>}
       {definition.nativeAuth && <div className="ai-account-login"><p>เข้าสู่ระบบผ่าน Hermes บนเครื่อง โดยยืนยันแต่ละ Agent ในหน้าต่างที่เปิดขึ้น</p>
         <div className="ai-account-status">{connection?.accounts.map(account => <span key={account.agent} data-connected={account.configured}>{account.configured && <Check size={12} />}{account.agent}</span>)}</div>
