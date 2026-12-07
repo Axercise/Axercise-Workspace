@@ -32,9 +32,9 @@ function loadMonaco() {
   return loading;
 }
 
-export function CodeEditor({ path, value, original, readOnly, onChange, inlineDiff = false, reveal, onBrowse }: {
+export function CodeEditor({ path, value, original, readOnly, onChange, inlineDiff = false, compact = false, reveal, onBrowse }: {
   path: string; value: string; original?: string; readOnly?: boolean; onChange: (value: string) => void;
-  inlineDiff?: boolean; reveal?: { line: number; token: number }; onBrowse?: () => void;
+  inlineDiff?: boolean; compact?: boolean; reveal?: { line: number; token: number }; onBrowse?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const current = useRef({ value, onChange });
@@ -57,7 +57,11 @@ export function CodeEditor({ path, value, original, readOnly, onChange, inlineDi
       if (!alive || !host.current) return;
       const uri = engine.Uri.from({ scheme: "inmemory", path: "/project/" + path, query: crypto.randomUUID() });
       const modified = engine.editor.createModel(current.current.value, undefined, uri);
-      const options = { automaticLayout: true, readOnly, fontSize: 14, theme: "vs-dark", minimap: { enabled: false }, scrollBeyondLastLine: false };
+      const options = {
+        automaticLayout: true, readOnly, fontSize: compact ? 13 : 14, theme: "vs-dark",
+        minimap: { enabled: false }, scrollBeyondLastLine: false,
+        ...(compact ? { wordWrap: "on" as const, lineNumbersMinChars: 3, glyphMargin: false, folding: false } : {}),
+      };
       let editor: Monaco.editor.IStandaloneCodeEditor | Monaco.editor.IStandaloneDiffEditor;
       let before: Monaco.editor.ITextModel | undefined;
       let diffChanges: Monaco.IDisposable | undefined;
@@ -80,7 +84,7 @@ export function CodeEditor({ path, value, original, readOnly, onChange, inlineDi
       setStatus("ready");
     }).catch(() => { if (alive) setStatus("fallback"); });
     return () => { alive = false; dispose?.(); };
-  }, [path, original, readOnly, inlineDiff]);
+  }, [path, original, readOnly, inlineDiff, compact]);
 
   useEffect(() => {
     const textModel = model.current;

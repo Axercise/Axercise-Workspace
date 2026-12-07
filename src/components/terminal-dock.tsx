@@ -90,7 +90,8 @@ export function TerminalDock({ project, hidden, onClose }: { project: string; hi
   const width = () => surface.current?.querySelector(".code-terminal-panes")?.clientWidth || 1000;
 
   return <>
-    <div ref={placeholder} className={`code-terminal-dock${expanded ? " expanded" : ""}${detached ? " detached" : ""}`} hidden={hidden && !detached}
+    <div ref={placeholder} className={`code-terminal-dock${expanded ? " expanded" : ""}${detached ? " detached" : ""}`}
+      data-single-pane={panes.length === 1 && !detached ? "true" : undefined} hidden={hidden && !detached}
       style={height === undefined ? undefined : { height }}>
       {detached ? <div className="code-terminal-away"><span>Terminal เปิดในหน้าต่างแยก</span>
         <Button variant="secondary" size="sm" onClick={() => popup.current?.focus()}>ไปที่ Terminal</Button>
@@ -116,7 +117,7 @@ export function TerminalDock({ project, hidden, onClose }: { project: string; hi
       <div className={`code-terminal-panes${panes.length > 1 ? " split" : ""}`}
         style={panes.length < 2 ? undefined : { gridTemplateColumns: `minmax(0, ${splitWidth}fr) 6px minmax(0, ${100 - splitWidth}fr)` }}>
         {panes.map((id, index) => <div key={id} className="code-terminal-slot" style={{ gridColumn: index * 2 + 1 }}>
-          <CodeTerminal project={project} label={`CMD ${id}`} ownerWindow={ownerWindow} onClose={() => {
+          <CodeTerminal project={project} label={`CMD ${id}`} ownerWindow={ownerWindow} visible={!hidden || detached} onClose={() => {
             if (panes.length === 1) onClose();
             else setPanes(items => items.filter(item => item !== id));
           }} />

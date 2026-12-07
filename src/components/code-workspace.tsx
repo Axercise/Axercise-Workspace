@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitBranch, GitCompareArrows, Globe, Loader2, PictureInPicture2, Radio, Save, ShieldCheck, Sparkles, Terminal, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronRight, Code2, FileCode2, FilePlus2, Folder, FolderOpen, FolderPlus, GitBranch, GitCompareArrows, Globe, Loader2, Moon, MoreHorizontal, PictureInPicture2, Radio, Save, ShieldCheck, Sparkles, Terminal, X } from "lucide-react";
 import { api } from "@/lib/client";
 import type { CodeEntry, CodeFile, CodeFolderListing, CodeProject, CodeVersion } from "@/lib/code-project";
 import { AppMenu, WorkspaceBack } from "./app-menu";
+import { openAfk } from "./ai-afk";
 import { CodeEditor } from "./code-editor";
 import { CodeFollow } from "./code-follow";
 import { CodeGit } from "./code-git";
@@ -32,8 +33,46 @@ const post = <T,>(value: object) => api<T>(endpoint, { method: "POST", body: JSO
 type Tab = CodeFile & { draft: string };
 type Comparison = { path: string; title: string; original: string; disk?: CodeFile };
 type Proposal = { path: string; before: string; content: string; summary: string };
+type MobileCodeView = "terminal" | "code" | "files" | "browser" | "tools";
 const nameOf = (file: string) => file.split("/").at(-1) || file;
 const dirty = (tab: Tab) => tab.draft !== tab.content;
+
+function useMobileCodeViewport(floating: boolean) {
+  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 820px)").matches);
+  const [viewportHeight, setViewportHeight] = useState<number>();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 820px)");
+    const updateMedia = () => setIsMobile(query.matches);
+    updateMedia();
+    query.addEventListener("change", updateMedia);
+    return () => query.removeEventListener("change", updateMedia);
+  }, []);
+
+  useEffect(() => {
+    if (floating || !isMobile || !window.visualViewport) {
+      setViewportHeight(undefined);
+      setKeyboardOpen(false);
+      return;
+    }
+    const vv = window.visualViewport;
+    const sync = () => {
+      const height = Math.round(vv.height);
+      setViewportHeight(height > 200 ? height : undefined);
+      setKeyboardOpen(window.innerHeight - vv.height > 130);
+    };
+    sync();
+    vv.addEventListener("resize", sync);
+    vv.addEventListener("scroll", sync);
+    return () => {
+      vv.removeEventListener("resize", sync);
+      vv.removeEventListener("scroll", sync);
+    };
+  }, [floating, isMobile]);
+
+  return { isMobile, viewportHeight, keyboardOpen };
+}
 
 export function CodeWorkspace({ floating = false, floatingView = "terminal", onProjectChange, onMinimize, onExit }: {
   floating?: boolean;
@@ -42,6 +81,7 @@ export function CodeWorkspace({ floating = false, floatingView = "terminal", onP
   onMinimize?: () => void;
   onExit?: () => void;
 }) {
+  const { isMobile, viewportHeight, keyboardOpen } = useMobileCodeViewport(floating);
   const [recent, setRecent] = useState<CodeProject[]>([]);
   const [project, setProject] = useState<CodeProject>();
   const [directory, setDirectory] = useState("");
@@ -97,14 +137,33 @@ export function CodeWorkspace({ floating = false, floatingView = "terminal", onP
     finally { setChoosing(false); }
   }
 
-  return <main className="code-workspace" role={floating ? "region" : undefined} aria-label="ตัวแก้โค้ดและ Terminal">
+  function togglePicker() {
+    setPickerOpen(open => {
+      const next = !open;
+      if (next) requestAnimationFrame(() => directoryInput.current?.focus());
+      return next;
+    });
+  }
+
+  return <main
+    className="code-workspace"
+    role={floating ? "region" : undefined}
+    aria-label="ตัวแก้โค้ดและ Terminal"
+    data-keyboard-open={keyboardOpen ? "true" : undefined}
+    style={!floating && viewportHeight ? { "--code-vh": `${viewportHeight}px` } as CSSProperties : undefined}
+  >
     {!floating && <a className="skip-link" href={project ? "#code-main-area" : "#code-picker-section"}>ข้ามไปยังเนื้อหาหลัก</a>}
     <header className="code-header">
-      <div><WorkspaceBack onNavigate={leave} /><h1><Code2 size={24} aria-hidden="true" />Code</h1></div>
-      <div><Link className="button button-secondary button-sm" href="/" onNavigate={onMinimize} title="ใช้หน้าอื่นโดยเก็บ Code และ CLI เป็นหน้าต่างลอย"><PictureInPicture2 size={16} aria-hidden="true" />ย่อเป็นหน้าต่าง</Link><CodeAfk />{project && <Button variant="secondary" size="sm" aria-expanded={pickerOpen} disabled={choosing} onClick={() => {
-        setPickerOpen(!pickerOpen);
-        if (!pickerOpen) requestAnimationFrame(() => directoryInput.current?.focus());
-      }}><FolderOpen size={16} aria-hidden="true" />เปลี่ยนโปรเจกต์</Button>}<AppMenu current="code" compact onNavigate={leave} /></div>
+      <div className="code-header-brand">
+        <WorkspaceBack onNavigate={leave} />
+        <h1 title={project ? project.directory : "Code"}><Code2 size={22} aria-hidden="true" /><span>{isMobile && project ? project.name : "Code"}</span></h1>
+      </div>
+      <div className="code-header-actions">
+        <Link className="button button-secondary button-sm code-desktop-only" href="/" onNavigate={onMinimize} title="ใช้หน้าอื่นโดยเก็บ Code และ CLI เป็นหน้าต่างลอย"><PictureInPicture2 size={16} aria-hidden="true" />ย่อเป็นหน้าต่าง</Link>
+        <span className="code-desktop-only"><CodeAfk /></span>
+        {project && <Button variant="secondary" size="sm" aria-expanded={pickerOpen} disabled={choosing} onClick={togglePicker}><FolderOpen size={16} aria-hidden="true" /><span className="code-header-btn-text">เปลี่ยนโปรเจกต์</span></Button>}
+        <AppMenu current="code" compact onNavigate={leave} />
+      </div>
     </header>
     {pickerOpen && <section id="code-picker-section" tabIndex={-1} className="code-picker" aria-label="เปิดโปรเจกต์บนเครื่อง">
       <form onSubmit={event => { event.preventDefault(); void openFolder(directory); }}>
@@ -112,7 +171,7 @@ export function CodeWorkspace({ floating = false, floatingView = "terminal", onP
         <Button type="submit" disabled={choosing || !directory.trim()}>เปิดโปรเจกต์</Button>
         <Button type="button" variant="secondary" disabled={choosing} onClick={() => { setBrowsePath(directory); setBrowseOpen(true); void browse(directory.trim() || undefined); }}><FolderOpen size={16} />เลือกโฟลเดอร์</Button>
       </form>
-      {recent.length > 0 && <label className="field code-recent"><span>โปรเจกต์ล่าสุด</span><select value={recent.some(item => item.directory === directory) ? directory : ""} onChange={event => setDirectory(event.target.value)}>
+      {recent.length > 0 && <label className="field code-recent"><span>โปรเจกต์ล่าสุด</span><select value={recent.some(item => item.directory === directory) ? directory : ""} onChange={event => { const next = event.target.value; setDirectory(next); if (isMobile && next) void openFolder(next); }}>
         <option value="">เลือกโปรเจกต์</option>{recent.map(item => <option key={item.id} value={item.directory}>{item.name} · {item.directory}</option>)}
       </select></label>}
       <p role="status">{message}</p>
@@ -135,16 +194,30 @@ export function CodeWorkspace({ floating = false, floatingView = "terminal", onP
       </div>
       <div className="modal-footer"><span className="code-folder-selected" title={listing?.directory}>{listing?.directory}</span><Button disabled={browseBusy || choosing || !!browseError || !listing?.selectable} onClick={() => { if (listing) void openFolder(listing.directory); }}>ใช้โฟลเดอร์นี้</Button></div>
     </Modal>
-    {project ? <ProjectEditor key={project.id} project={project} floating={floating} floatingView={floatingView} onEditState={setHasDrafts} onOpenRoot={openFolder} /> : <div className="code-empty"><FolderOpen size={34} /><p>เลือกโฟลเดอร์เพื่อเปิดไฟล์ในโปรเจกต์</p></div>}
+    {project ? <ProjectEditor key={project.id} project={project} floating={floating} floatingView={floatingView} isMobile={isMobile} onEditState={setHasDrafts} onOpenRoot={openFolder} onTogglePicker={togglePicker} onMinimize={onMinimize} /> : <div className="code-empty"><FolderOpen size={34} /><p>เลือกโฟลเดอร์เพื่อเปิดไฟล์ในโปรเจกต์</p></div>}
   </main>;
 }
 
-function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoot }: { project: CodeProject; floating: boolean; floatingView: FloatingCodeView; onEditState: (open: boolean) => void; onOpenRoot: (root: string) => void }) {
+function ProjectEditor({ project, floating, floatingView, isMobile, onEditState, onOpenRoot, onTogglePicker, onMinimize }: {
+  project: CodeProject;
+  floating: boolean;
+  floatingView: FloatingCodeView;
+  isMobile: boolean;
+  onEditState: (open: boolean) => void;
+  onOpenRoot: (root: string) => void;
+  onTogglePicker: () => void;
+  onMinimize?: () => void;
+}) {
   const layout = useRef<HTMLDivElement>(null);
   const explorer = useRef<HTMLElement>(null);
   const [explorerWidth, setExplorerWidth] = useCodePanelSize("axercise-code-explorer-width-v1");
-  const [terminalPanel, setTerminalPanel] = useState<"closed" | "visible" | "hidden">("closed");
+  const [terminalPanel, setTerminalPanel] = useState<"closed" | "visible" | "hidden">(() => (!floating && isMobile) ? "visible" : "closed");
+  const [mobileView, setMobileView] = useState<MobileCodeView>("terminal");
   useEffect(() => { if (floating && floatingView === "terminal") setTerminalPanel("visible"); }, [floating, floatingView]);
+  useEffect(() => {
+    if (!floating && isMobile && mobileView === "terminal" && terminalPanel === "hidden") setTerminalPanel("visible");
+  }, [floating, isMobile, mobileView, terminalPanel]);
+
   const [tree, setTree] = useState<Record<string, CodeEntry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [folder, setFolder] = useState("");
@@ -175,6 +248,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
   const comparison = diff?.path === selected ? diff : undefined;
   const suggested = proposal?.path === selected ? proposal : undefined;
   const unsaved = tabs.some(dirty);
+  const mobileSingleMode = !floating && isMobile;
 
   useEffect(() => { onEditState(unsaved); }, [unsaved, onEditState]);
   useEffect(() => {
@@ -207,6 +281,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
   }
 
   async function openFile(file: string) {
+    if (mobileSingleMode) setMobileView("code");
     if (following) { setFollowRequest({ path: file, token: Date.now() }); return; }
     select(file);
     if (tabs.some(item => item.path === file && dirty(item))) return;
@@ -290,7 +365,14 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
   }
 
   async function toggleFollow() {
-    if (!following) { setFollowInitialFile(selected); setFollowRequest(undefined); setFollowPath(selected); setFollowing(true); return; }
+    if (!following) {
+      setFollowInitialFile(selected);
+      setFollowRequest(undefined);
+      setFollowPath(selected);
+      setFollowing(true);
+      if (mobileSingleMode) setMobileView("code");
+      return;
+    }
     setFollowing(false);
     if (!followPath) return;
     select(followPath);
@@ -329,6 +411,12 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
     setMessage("อัปเดตไฟล์จาก Git แล้ว");
   }
 
+  function switchMobileView(next: MobileCodeView) {
+    setMobileView(next);
+    if (next === "terminal") setTerminalPanel("visible");
+    if (next === "browser") setBrowserOpen(true);
+  }
+
   function rows(target: string, depth: number) {
     return tree[target]?.map(entry => <div key={entry.path}>
       <button className={`code-tree-row${entry.path === (following ? followPath : selected) || entry.path === folder ? " selected" : ""}`}
@@ -350,7 +438,11 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
     </div>);
   }
 
-  return <div className="code-layout" ref={layout} style={explorerWidth === undefined ? undefined : { "--code-explorer-width": `${explorerWidth}px` } as CSSProperties}>
+  const terminalHidden = mobileSingleMode
+    ? mobileView !== "terminal"
+    : terminalPanel === "hidden" || (floating && floatingView === "code");
+
+  return <div className="code-layout" ref={layout} data-mobile-view={mobileSingleMode ? mobileView : undefined} style={explorerWidth === undefined ? undefined : { "--code-explorer-width": `${explorerWidth}px` } as CSSProperties}>
     <aside className="code-explorer" ref={explorer} aria-label="ไฟล์โปรเจกต์">
       <div className="code-explorer-head">
         <button className="code-project-name" onClick={() => setFolder("")} title={project.directory}><FolderOpen size={18} /><strong>{project.name}</strong></button>
@@ -390,6 +482,7 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
             else setHistory({ path: tab.path, items: await get<CodeVersion[]>("versions", project.id, tab.path) });
           })}><GitCompareArrows size={15} aria-hidden="true" />Diff</Button>
           <Button variant="secondary" size="sm" aria-expanded={aiOpen} onClick={() => setAiOpen(value => !value)}><Sparkles size={15} aria-hidden="true" />Developer</Button>
+          {mobileSingleMode && <Button variant="ghost" size="sm" onClick={() => switchMobileView("files")}><Folder size={15} aria-hidden="true" />ไฟล์</Button>}
         </div>
         {versions && <div className="code-versions">
           <label className="field"><span>เทียบกับ</span><select defaultValue="" onChange={event => { if (event.target.value) void run(() => compare(event.target.value)); else setComparison(undefined); }}>
@@ -418,19 +511,57 @@ function ProjectEditor({ project, floating, floatingView, onEditState, onOpenRoo
           {tab.draft !== suggested.before && <small>แท็บเปลี่ยนจากตอนส่งคำขอ ให้เสนอการแก้ใหม่เพื่อใช้เนื้อหาล่าสุด</small>}
         </div>}
         {(suggested || comparison) && <div className="code-diff-labels"><span>{suggested ? "ก่อนแก้" : comparison?.title}</span><span>{suggested ? "ข้อเสนอจาก Developer" : "โค้ดปัจจุบัน"}</span></div>}
-        <CodeEditor key={tab.path} path={tab.path} value={suggested?.content ?? tab.draft} original={suggested?.before ?? comparison?.original} readOnly={!!suggested} onChange={value => { if (!suggested) updateDraft(tab.path, value); }} />
-      </> : <div className="code-empty"><FileCode2 size={34} /><p>{selected ? "กำลังเปิดไฟล์ หรือไฟล์นี้เปิดไม่ได้" : floating ? "ขยายกลับหน้า Code เพื่อเลือกไฟล์" : "เลือกไฟล์จากรายการทางซ้าย"}</p></div>)}
+        <CodeEditor key={tab.path} path={tab.path} value={suggested?.content ?? tab.draft} original={suggested?.before ?? comparison?.original} readOnly={!!suggested} inlineDiff={mobileSingleMode} compact={mobileSingleMode} onChange={value => { if (!suggested) updateDraft(tab.path, value); }} />
+      </> : <div className="code-empty">
+        <FileCode2 size={34} />
+        <p>{selected ? "กำลังเปิดไฟล์ หรือไฟล์นี้เปิดไม่ได้" : floating ? "ขยายกลับหน้า Code เพื่อเลือกไฟล์" : mobileSingleMode ? "ยังไม่ได้เปิดไฟล์โค้ด" : "เลือกไฟล์จากรายการทางซ้าย"}</p>
+        {mobileSingleMode && <div className="code-empty-actions">
+          <Button size="sm" onClick={() => switchMobileView("files")}><Folder size={15} aria-hidden="true" />เปิดรายการไฟล์</Button>
+          <Button variant="secondary" size="sm" onClick={() => void run(toggleFollow)}><Radio size={15} aria-hidden="true" />ติดตาม AI</Button>
+        </div>}
+      </div>)}
       </div>
       {browserOpen && <><CodeResizeHandle label="ปรับความกว้าง Browser" axis="width" reverse
         measure={() => browserContainer.current?.getBoundingClientRect().width || 480}
         bounds={() => ({ min: 280, max: Math.max(280, (layout.current?.clientWidth || 1000) * .75) })}
-        onChange={setBrowserWidth} /><div className="code-browser-container" ref={browserContainer} style={browserWidth === undefined ? undefined : { "--code-browser-width": `${browserWidth}px` } as CSSProperties}><CodeBrowser project={project.id} onClose={() => setBrowserOpen(false)} /></div></>}
+        onChange={setBrowserWidth} /><div className="code-browser-container" ref={browserContainer} style={browserWidth === undefined ? undefined : { "--code-browser-width": `${browserWidth}px` } as CSSProperties}><CodeBrowser project={project.id} onClose={() => { setBrowserOpen(false); if (mobileSingleMode) setMobileView("terminal"); }} /></div></>}
       </div>
-      {floating && floatingView === "terminal" && terminalPanel === "closed" && <div className="code-terminal-reopen code-empty"><Terminal size={28} /><Button size="sm" onClick={() => setTerminalPanel("visible")}>เปิด Terminal</Button></div>}
-      {terminalPanel !== "closed" && <TerminalDock project={project.id} hidden={terminalPanel === "hidden" || (floating && floatingView === "code")} onClose={() => setTerminalPanel("closed")} />}
+      {mobileSingleMode && mobileView === "tools" && <div className="code-mobile-tools" aria-label="เครื่องมือเพิ่มเติมของโปรเจกต์">
+        <div className="code-mobile-tools-head">
+          <strong>{project.name}</strong>
+          <small>{project.directory}</small>
+        </div>
+        <div className="code-mobile-tools-grid">
+          <button type="button" onClick={() => setGitOpen(true)}><GitBranch size={18} aria-hidden="true" /><span><strong>Git / Versions</strong><small>Stage, Commit, Branch และ Diff</small></span></button>
+          <button type="button" onClick={() => setReviewOpen(true)}><ShieldCheck size={18} aria-hidden="true" /><span><strong>ตรวจงาน → main</strong><small>รัน test/build และตรวจ Diff ก่อนรับงาน</small></span></button>
+          <button type="button" className={following ? "active" : ""} onClick={() => void run(toggleFollow)}><Radio size={18} aria-hidden="true" /><span><strong>{following ? "ปิดติดตาม AI" : "ติดตาม AI"}</strong><small>เปิดดูบรรทัดล่าสุดที่ AI แก้แบบเรียลไทม์</small></span></button>
+          <button type="button" onClick={onTogglePicker}><FolderOpen size={18} aria-hidden="true" /><span><strong>เปลี่ยนโปรเจกต์</strong><small>สลับโฟลเดอร์โปรเจกต์บนคอม</small></span></button>
+          <Link href="/" onNavigate={onMinimize}><PictureInPicture2 size={18} aria-hidden="true" /><span><strong>ย่อเป็นหน้าต่างลอย</strong><small>ใช้หน้าอื่นโดยเก็บ Terminal ไว้</small></span></Link>
+          <button type="button" onClick={openAfk}><Moon size={18} aria-hidden="true" /><span><strong>โหมด AFK</strong><small>เปิดหน้าพักระหว่างรอ AI ทำงาน</small></span></button>
+        </div>
+      </div>}
+      {((floating && floatingView === "terminal") || (mobileSingleMode && mobileView === "terminal")) && terminalPanel === "closed" && <div className="code-terminal-reopen code-empty"><Terminal size={28} /><Button size="sm" onClick={() => setTerminalPanel("visible")}>เปิด Terminal</Button></div>}
+      {terminalPanel !== "closed" && <TerminalDock project={project.id} hidden={terminalHidden} onClose={() => setTerminalPanel("closed")} />}
       <div className="code-status" role="status">{message || (unsaved ? "มีไฟล์ที่ยังไม่เซฟ" : project.directory)}</div>
       <CodeGit project={project.id} open={gitOpen} onClose={() => setGitOpen(false)} hasDrafts={unsaved} beforeTreeChange={() => setFollowing(false)} onChanged={changed => void run(() => refreshAfterGit(changed))} onOpenRoot={onOpenRoot} />
-      <CodeReview project={project.id} open={reviewOpen} onClose={() => setReviewOpen(false)} hasDrafts={unsaved} onBrowser={() => setBrowserOpen(true)} onGit={() => setGitOpen(true)} onAccepted={() => setMessage("รับชุดที่ตรวจเข้า main ในเครื่องแล้ว ยังทำงานบน test และยังไม่ Push")} />
+      <CodeReview project={project.id} open={reviewOpen} onClose={() => setReviewOpen(false)} hasDrafts={unsaved} onBrowser={() => { setBrowserOpen(true); if (mobileSingleMode) setMobileView("browser"); }} onGit={() => setGitOpen(true)} onAccepted={() => setMessage("รับชุดที่ตรวจเข้า main ในเครื่องแล้ว ยังทำงานบน test และยังไม่ Push")} />
     </section>
+    {mobileSingleMode && <nav className="code-mobile-nav" aria-label="สลับมุมมองหน้า Code">
+      <button type="button" aria-current={mobileView === "terminal" ? "page" : undefined} className={mobileView === "terminal" ? "selected" : ""} onClick={() => switchMobileView("terminal")}>
+        <Terminal size={18} aria-hidden="true" /><span>Terminal</span>{terminalPanel !== "closed" && <i className="code-nav-dot online" aria-hidden="true" />}
+      </button>
+      <button type="button" aria-current={mobileView === "code" ? "page" : undefined} className={mobileView === "code" ? "selected" : ""} onClick={() => switchMobileView("code")}>
+        <Code2 size={18} aria-hidden="true" /><span>โค้ด</span>{(unsaved || following) && <i className={`code-nav-dot${following ? " online" : " warn"}`} aria-hidden="true" />}
+      </button>
+      <button type="button" aria-current={mobileView === "files" ? "page" : undefined} className={mobileView === "files" ? "selected" : ""} onClick={() => switchMobileView("files")}>
+        <Folder size={18} aria-hidden="true" /><span>ไฟล์</span>
+      </button>
+      <button type="button" aria-current={mobileView === "browser" ? "page" : undefined} className={mobileView === "browser" ? "selected" : ""} onClick={() => switchMobileView("browser")}>
+        <Globe size={18} aria-hidden="true" /><span>Browser</span>
+      </button>
+      <button type="button" aria-current={mobileView === "tools" ? "page" : undefined} className={mobileView === "tools" ? "selected" : ""} onClick={() => switchMobileView("tools")}>
+        <MoreHorizontal size={18} aria-hidden="true" /><span>เครื่องมือ</span>
+      </button>
+    </nav>}
   </div>;
 }
