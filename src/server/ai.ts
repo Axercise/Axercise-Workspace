@@ -10,7 +10,7 @@ import { config, updateConfig, DATA, ROOT } from "./store";
 import { AppError } from "./http";
 import { hermes } from "./hermes";
 import { normalizeModels } from "../lib/models";
-import type { AISettings, AIModelCatalog, AIProviderId } from "../lib/ai";
+import { isOpenRouterFreeModel, type AISettings, type AIModelCatalog, type AIProviderId } from "../lib/ai";
 import type { AgentId, ModelOption } from "../lib/types";
 import { currentCodexCredential } from "../../bin/codex-health.mjs";
 
@@ -18,7 +18,7 @@ export const aiProviderId = z.enum(AI_PROVIDER_IDS);
 export const aiModelId = z.string().trim().min(1).max(200).refine(value => !/[\x00-\x1f\x7f]/.test(value), "ชื่อโมเดลไม่ถูกต้อง");
 const secret = z.string().trim().max(4000).refine(value => !/[\x00-\x1f\x7f]/.test(value), "API Key ไม่ถูกต้อง");
 export const connectionUpdate = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("save"), provider: aiProviderId, apiKey: secret.optional(), baseUrl: z.string().trim().max(2000).optional() }).strict(),
+  z.object({ action: z.literal("save"), provider: aiProviderId, apiKey: secret.optional(), baseUrl: z.string().trim().max(2000).optional(), freeOnly: z.boolean().optional() }).strict(),
   z.object({ action: z.literal("remove"), provider: aiProviderId }).strict(),
 ]);
 
@@ -44,6 +44,9 @@ export function saveAIConnection(input: unknown) {
     baseUrl = validateAIBaseUrl(value.baseUrl);
     if (value.provider === "alibaba" && !QWEN_ENDPOINTS.includes(baseUrl)) throw new AppError("เลือกภูมิภาค Qwen ที่รองรับ");
   }
+  if (value.action === "save" && value.freeOnly !== undefined && value.provider !== "openrouter") {
+    throw new AppError("โหมดเฉพาะโมเดล :free รองรับสำหรับ OpenRouter เท่านั้น");
+  }
   updateConfig(c => {
     c.aiProviders ||= {};
     if (value.action === "remove") {
@@ -53,6 +56,13 @@ export function saveAIConnection(input: unknown) {
       const entry = c.aiProviders[value.provider] ||= {};
       if (value.apiKey) { if (value.provider === "openrouter") c.openrouterKey = value.apiKey; else entry.apiKey = value.apiKey; }
       if (baseUrl !== undefined) entry.baseUrl = baseUrl;
+      if (value.freeOnly !== undefined) {
+        entry.freeOnly = value.freeOnly;
+        if (value.freeOnly) {
+          if (entry.model && !isOpenRouterFreeModel(entry.model)) entry.model = "openrouter/free";
+          if (c.defaultProvider === "openrouter" && c.defaultModel && !isOpenRouterFreeModel(c.defaultModel)) c.defaultModel = "openrouter/free";
+        }
+      }
       if (definition.kind === "custom" && !entry.baseUrl) throw new AppError("ใส่ Base URL สำหรับ Custom endpoint");
       entry.updatedAt = Date.now();
     }
@@ -113,13 +123,19 @@ async function nativeModels(provider: string, agent: AgentId) {
   if (!response.ok) throw new AppError("Hermes ยังโหลดรายชื่อโมเดลบัญชีนี้ไม่ได้ ลองใหม่หรือระบุชื่อโมเดลเอง", 503);
   return normalizeModels(await response.json()).filter(model => model.provider === provider);
 }
-export async function providerModels(provider: AIProviderId, agent: AgentId = "hermes", refresh = false): Promise<ModelOption[]> {
+export async function providerModels(
+  provider: AIProviderId,
+  agent: AgentId = "hermes",
+  refresh = false,
+  options: { freeOnly?: boolean } = {},
+): Promise<ModelOption[]> {
   const c = config(), definition = providerDefinition(provider)!;
   const home = path.join(DATA, "hermes", agent);
   if (!providerConfigured(c, provider, home)) throw new AppError("เชื่อม API Key หรือบัญชีของผู้ให้บริการนี้ก่อน", 409);
   const key = providerKey(c, provider), baseUrl = providerBaseUrl(c, provider);
   if (definition.kind === "oauth" || (definition.nativeAuth && !key)) return nativeModels(provider, agent);
-  const fingerprint = createHash("sha256").update(JSON.stringify([provider, key, baseUrl])).digest("hex");
+  const freeOnly = provider === "openrouter" ? (options.freeOnly ?? !!c.aiProviders?.openrouter?.freeOnly) : false;
+  const fingerprint = createHash("sha256").update(JSON.stringify([provider, key, baseUrl, freeOnly])).digest("hex");
   const cached = catalogs.get(fingerprint);
   if (!refresh && cached && cached.expires > Date.now()) return cached.models;
   const headers: Record<string, string> = key ? { Authorization: `Bearer ${key}` } : {};
@@ -148,15 +164,28 @@ export async function providerModels(provider: AIProviderId, agent: AgentId = "h
   for (const row of rows) {
     const id = String(row.id || row.name || "").replace(/^models\//, "");
     if (!id || id.length > 200 || /[\x00-\x1f\x7f]/.test(id) || (key && id.includes(key)) || seen.has(id) || !textModel(id, provider, row)) continue;
+    const isFree = provider === "openrouter" ? isOpenRouterFreeModel(id) : undefined;
+    if (freeOnly && !isFree) continue;
     seen.add(id);
     let label = String(row.display_name || row.displayName || row.name || id).slice(0, 250);
     if (key) label = label.split(key).join("[redacted]");
     const modalities = row.architecture?.input_modalities;
     const vision = Array.isArray(modalities) ? modalities.includes("image") : typeof row.capabilities?.vision?.supported === "boolean" ? row.capabilities.vision.supported : undefined;
-    models.push({ id, provider, label, vision });
+    models.push({ id, provider, label, vision, ...(isFree ? { free: true } : {}) });
   }
-  models.sort((a, b) => a.id.localeCompare(b.id));
-  if (!models.length) throw new AppError("ไม่พบโมเดลสนทนาจาก API นี้ คุณยังระบุชื่อโมเดลเองได้", 404);
+  models.sort((a, b) => {
+    if (provider === "openrouter") {
+      if (a.id === "openrouter/free" && b.id !== "openrouter/free") return -1;
+      if (b.id === "openrouter/free" && a.id !== "openrouter/free") return 1;
+    }
+    return a.id.localeCompare(b.id);
+  });
+  if (!models.length) {
+    throw new AppError(
+      freeOnly ? "ไม่พบโมเดล :free จาก OpenRouter ในตอนนี้ ลองกดโหลดใหม่หรือปิดโหมดเฉพาะฟรี" : "ไม่พบโมเดลสนทนาจาก API นี้ คุณยังระบุชื่อโมเดลเองได้",
+      404,
+    );
+  }
   if (catalogs.size > 30) catalogs.clear();
   catalogs.set(fingerprint, { models, expires: Date.now() + 60000 });
   return models;
@@ -171,7 +200,10 @@ export async function allAIModels(agent: AgentId): Promise<AIModelCatalog> {
       try { result.models.push(...await providerModels(aiProviderId.parse(provider.id), agent)); }
       catch (error) { result.errors.push({ provider: provider.id, message: (error as Error).message }); }
       const manual = c.aiProviders?.[provider.id]?.model || (c.defaultProvider === provider.id ? c.defaultModel : "");
-      if (manual && !result.models.some(model => model.provider === provider.id && model.id === manual)) result.models.push({ id: manual, provider: provider.id, label: manual });
+      const skipPaidOpenRouter = provider.id === "openrouter" && !!c.aiProviders?.openrouter?.freeOnly && !!manual && !isOpenRouterFreeModel(manual);
+      if (manual && !skipPaidOpenRouter && !result.models.some(model => model.provider === provider.id && model.id === manual)) {
+        result.models.push({ id: manual, provider: provider.id, label: manual, ...(provider.id === "openrouter" && isOpenRouterFreeModel(manual) ? { free: true } : {}) });
+      }
     }));
   }
   return result;
@@ -209,6 +241,9 @@ export async function testAIModel(input: unknown) {
   const value = modelTestRequest.parse(input), c = config(), definition = providerDefinition(value.provider)!;
   const home = path.join(DATA, "hermes", value.agent);
   if (!providerConfigured(c, value.provider, home)) throw new AppError("เชื่อม API Key หรือบัญชีของผู้ให้บริการนี้ก่อน", 409);
+  if (value.provider === "openrouter" && c.aiProviders?.openrouter?.freeOnly && !isOpenRouterFreeModel(value.model)) {
+    throw new AppError("เปิดโหมด OpenRouter เฉพาะโมเดล :free อยู่ กรุณาเลือกโมเดลที่ลงท้ายด้วย :free หรือ openrouter/free (หรือปิดโหมดเฉพาะฟรีในตั้งค่า)", 400);
+  }
   const key = providerKey(c, value.provider), baseUrl = providerBaseUrl(c, value.provider), started = Date.now();
   if (definition.kind === "oauth" || (definition.nativeAuth && !key)) {
     const profile = agents.find(agent => agent.id === value.agent)!;

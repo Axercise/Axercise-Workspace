@@ -4,6 +4,7 @@ export { AI_PROVIDER_IDS, AI_PROVIDERS };
 export type AIProviderId = typeof AI_PROVIDER_IDS[number];
 export type AIProviderConnection = {
   id: string; label: string; configured: boolean; keyConfigured: boolean; baseUrl: string; model: string;
+  freeOnly?: boolean;
   accounts: { agent: AgentId; configured: boolean }[];
   updatedAt?: number;
 };
@@ -67,6 +68,11 @@ export function detectChatFailure(content: string): string | null {
   return formatChatFailure(trimmed);
 }
 
+export function isOpenRouterFreeModel(id: string): boolean {
+  const trimmed = id.trim();
+  return trimmed === "openrouter/free" || trimmed.endsWith(":free");
+}
+
 const GEMINI_PREFERRED_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
@@ -83,10 +89,18 @@ export function preferredModelForProvider(
   defaultProvider?: string,
   defaultModel?: string,
 ): string {
-  if (providerId === defaultProvider && defaultModel?.trim()) return defaultModel.trim();
-  const saved = providers?.find(row => row.id === providerId)?.model?.trim();
-  if (saved) return saved;
-  if (providerId === "openrouter") return "openrouter/free";
+  const connection = providers?.find(row => row.id === providerId);
+  const openrouterFreeOnly = providerId === "openrouter" && !!connection?.freeOnly;
+  const allowed = (id: string) => !openrouterFreeOnly || isOpenRouterFreeModel(id);
+
+  if (providerId === defaultProvider && defaultModel?.trim() && allowed(defaultModel)) return defaultModel.trim();
+  const saved = connection?.model?.trim();
+  if (saved && allowed(saved)) return saved;
+  if (providerId === "openrouter") {
+    if (models.some(item => item.provider === "openrouter" && item.id === "openrouter/free")) return "openrouter/free";
+    const firstFree = models.find(item => item.provider === "openrouter" && isOpenRouterFreeModel(item.id))?.id?.trim();
+    return firstFree || "openrouter/free";
+  }
   if (providerId === "gemini") {
     const preferred = GEMINI_PREFERRED_MODELS.find(id => models.some(item => item.provider === "gemini" && item.id === id));
     if (preferred) return preferred;

@@ -18,5 +18,5 @@ export type PublicSettings = {
   google: { configured: boolean; connected: boolean; clientId: string; calendarId: string };
   discord: { agent: AgentId; tokenConfigured: boolean; allowedUserId: string; channelId: string; reminderMinutes: number }[];
 };
-export type ModelOption = { id: string; provider: string; label: string; vision?: boolean };
+export type ModelOption = { id: string; provider: string; label: string; vision?: boolean; free?: boolean };
 export type Draft = { id: string; kind: "task" | "note"; title: string; content: string; savedAt: string; deadline?: string; important?: boolean; urgent?: boolean; calendarEnabled?: boolean };

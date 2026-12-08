@@ -6,7 +6,7 @@ import { createController, CONTROL_HOST, CONTROL_PORT } from "./control.mjs";
 import { root, dataDir, agents, ensureConfig, readConfig, writeJSON, findHermes, hermesArgs, provision, agentEnv } from "./runtime.mjs";
 import { initializeDesktopNotifications, sendDesktopNotifications, sendDesktopHealthNotifications, sendDesktopBriefings } from "./desktop-notifications.mjs";
 import { providerConfigured } from "./provider-auth.mjs";
-import { PRIMARY_AGENT, nextRetryDelayMs, secondaryStartWaitMs } from "./daemon-schedule.mjs";
+import { PRIMARY_AGENT, daemonConfigFingerprint, nextRetryDelayMs, secondaryStartWaitMs } from "./daemon-schedule.mjs";
 ensureConfig();
 const children = new Map(); let stopping = false, fingerprint = "", timer, tick;
 const retry = new Map();
@@ -116,7 +116,8 @@ function ensureBrowser() {
 }
 function reconcile() {
   if (stopping) return; ensureWeb(); ensureBrowser();
-  const c = readConfig(); const next = JSON.stringify([c.defaultProvider, c.defaultModel, c.openrouterKey, c.aiProviders, c.discord, c.hermesPath, c.approvalMode]);
+  const c = readConfig();
+  const next = daemonConfigFingerprint(c);
   if (next !== fingerprint) {
     provision();
     fingerprint = next;

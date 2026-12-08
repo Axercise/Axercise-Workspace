@@ -9,7 +9,7 @@ export const DATA = process.env.AXERCISE_DATA_DIR || path.join(ROOT, ".axercise"
 export type Config = {
   version: 1; setupComplete?: boolean; approvalMode?: "manual" | "off"; hermesPath?: string; serviceToken: string; gatewayKeys: Record<AgentId, string>;
   timezone: string; defaultProvider: string; defaultModel: string; openrouterKey: string;
-  aiProviders?: Record<string, { apiKey?: string; baseUrl?: string; model?: string; updatedAt?: number }>;
+  aiProviders?: Record<string, { apiKey?: string; baseUrl?: string; model?: string; freeOnly?: boolean; updatedAt?: number }>;
   notion: { token: string; parentPageId: string; tasksId: string; notesId: string; learningId?: string };
   google: { clientId: string; clientSecret: string; refreshToken: string; accessToken: string; expiresAt: number; calendarId: string };
   discord: { agent: AgentId; token: string; allowedUserId: string; channelId: string; reminderMinutes: number }[];

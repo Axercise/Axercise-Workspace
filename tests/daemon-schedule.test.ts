@@ -4,6 +4,7 @@ import {
   PRIMARY_AGENT,
   RETRY_BACKOFF_MS,
   STABLE_UPTIME_MS,
+  daemonConfigFingerprint,
   nextRetryDelayMs,
   secondaryStartWaitMs,
 } from "../bin/daemon-schedule.mjs";
@@ -36,4 +37,28 @@ test("starts primary Hermes immediately and staggers secondary agents until prim
 
   // If primary is not enabled/configured, secondary agents are never blocked.
   assert.equal(secondaryStartWaitMs({ agentId: "secretary", secondaryIndex: 0, primaryEnabled: false, primaryReady: false, primaryStartedAt: 0, now: t0 }), 0);
+});
+
+test("daemon config fingerprint ignores UI-only openrouter.freeOnly toggles while reacting to credentials and defaults", () => {
+  const base = {
+    defaultProvider: "gemini",
+    defaultModel: "gemini-3.5-flash-lite",
+    openrouterKey: "fixture-or-key",
+    aiProviders: { gemini: { apiKey: "fixture-gemini-key", updatedAt: 1 } },
+    discord: [],
+    hermesPath: "",
+    approvalMode: "manual",
+  };
+  const withFreeOnly = {
+    ...base,
+    aiProviders: { ...base.aiProviders, openrouter: { freeOnly: true, updatedAt: 2 } },
+  };
+  const withFreeOnlyOff = {
+    ...base,
+    aiProviders: { ...base.aiProviders, openrouter: { freeOnly: false, updatedAt: 3 } },
+  };
+  assert.equal(daemonConfigFingerprint(base), daemonConfigFingerprint(withFreeOnly));
+  assert.equal(daemonConfigFingerprint(withFreeOnly), daemonConfigFingerprint(withFreeOnlyOff));
+  assert.notEqual(daemonConfigFingerprint(base), daemonConfigFingerprint({ ...base, openrouterKey: "new-key" }));
+  assert.notEqual(daemonConfigFingerprint(base), daemonConfigFingerprint({ ...base, defaultModel: "openrouter/free" }));
 });

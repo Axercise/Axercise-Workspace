@@ -29,6 +29,7 @@ export function publicProviderConnections(config, dataDirectory) {
     let baseUrl = providerBaseUrl(config, provider.id);
     try { const url = new URL(baseUrl); url.username = ""; url.password = ""; url.search = ""; url.hash = ""; baseUrl = url.href.replace(/\/$/, ""); } catch { baseUrl = ""; }
     const keyConfigured = !!providerKey(config, provider.id);
-    return { id: provider.id, label: provider.label, configured: keyConfigured || (provider.kind === "custom" && !!baseUrl) || accounts.some(account => account.configured), keyConfigured, baseUrl, model: String(config.aiProviders?.[provider.id]?.model || (config.defaultProvider === provider.id ? config.defaultModel : "")), updatedAt: config.aiProviders?.[provider.id]?.updatedAt || 0, accounts };
+    const freeOnly = provider.id === "openrouter" ? !!config.aiProviders?.openrouter?.freeOnly : undefined;
+    return { id: provider.id, label: provider.label, configured: keyConfigured || (provider.kind === "custom" && !!baseUrl) || accounts.some(account => account.configured), keyConfigured, baseUrl, model: String(config.aiProviders?.[provider.id]?.model || (config.defaultProvider === provider.id ? config.defaultModel : "")), ...(freeOnly !== undefined ? { freeOnly } : {}), updatedAt: config.aiProviders?.[provider.id]?.updatedAt || 0, accounts };
   });
 }

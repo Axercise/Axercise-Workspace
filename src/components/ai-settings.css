@@ -16,5 +16,15 @@
 .ai-model-search { width: 100%; padding: 8px 11px; margin-top: 14px; font-size: 14px; }
 .ai-manual-model { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 12px 0 16px; }
 .ai-manual-model input { accent-color: #eee; width: 16px; height: 16px; }
+.ai-free-only {
+  display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 11px 12px;
+  border: 1px solid rgba(52, 211, 153, 0.34); background: rgba(16, 185, 129, 0.08);
+  border-radius: 9px; cursor: pointer;
+}
+.ai-free-only input { accent-color: #34d399; width: 16px; height: 16px; margin-top: 3px; flex-shrink: 0; }
+.ai-free-only > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ai-free-only strong { font-size: 14px; font-weight: 600; color: #d1fae5; }
+.ai-free-only small { font-size: 12px; color: #a7f3d0; line-height: 1.6; opacity: .9; }
+.ai-free-only code { font-size: 11px; padding: 1px 4px; border-radius: 4px; background: rgba(15, 23, 42, 0.55); color: #ecfdf5; }
 .ai-model-card .field select { max-width: 100%; }
 @media (max-width: 600px) { .ai-provider-card, .ai-model-card { padding: 12px; } }

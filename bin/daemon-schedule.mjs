@@ -43,3 +43,29 @@ export function secondaryStartWaitMs({
   if (!primaryStartedAt) return fallback;
   return Math.max(0, primaryStartedAt + fallback - now);
 }
+
+/**
+ * Computes the Hermes runtime fingerprint used by daemon.mjs to decide whether
+ * gateways must restart. UI-only preferences such as openrouter.freeOnly or
+ * updatedAt timestamps must NOT restart running Hermes gateways.
+ */
+export function daemonConfigFingerprint(config) {
+  const runtimeProviders = Object.entries(config?.aiProviders || {})
+    .map(([id, entry]) => [
+      id,
+      entry?.apiKey || "",
+      entry?.baseUrl || "",
+      id === "custom:axercise" ? entry?.model || "" : "",
+    ])
+    .filter(([, apiKey, baseUrl, model]) => Boolean(apiKey || baseUrl || model))
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([
+    config?.defaultProvider || "",
+    config?.defaultModel || "",
+    config?.openrouterKey || "",
+    runtimeProviders,
+    config?.discord || [],
+    config?.hermesPath || "",
+    config?.approvalMode || "",
+  ]);
+}

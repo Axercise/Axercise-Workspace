@@ -384,3 +384,87 @@ test("manual model live test validates requests, classifies 503/429/404/402 clea
   const or402 = await testModel(request("/api/ai/test", { provider: "openrouter", model: "openai/gpt-5" }));
   assert.equal(or402.status, 402);
 });
+
+test("OpenRouter freeOnly mode filters :free endpoints, persists safely, and blocks paid models across APIs", async t => {
+  const { isOpenRouterFreeModel, preferredModelForProvider } = await import("../src/lib/ai");
+  const { POST: testModel } = await import("../src/app/api/ai/test/route");
+  assert.equal(isOpenRouterFreeModel("openrouter/free"), true);
+  assert.equal(isOpenRouterFreeModel("nvidia/nemotron-3.5-lightning:free"), true);
+  assert.equal(isOpenRouterFreeModel("openai/gpt-5"), false);
+  assert.equal(isOpenRouterFreeModel("vendor/model:free-pro"), false);
+
+  connect("openrouter");
+  // freeOnly is only supported for OpenRouter.
+  const badProvider = await saveConnection(request("/api/ai/providers", { action: "save", provider: "gemini", freeOnly: true }));
+  assert.equal(badProvider.status, 400);
+
+  // Set a paid default model, then turn on freeOnly -> resets saved paid model to openrouter/free.
+  updateConfig(c => { c.defaultProvider = "openrouter"; c.defaultModel = "openai/gpt-5"; c.aiProviders!.openrouter.model = "openai/gpt-5"; });
+  const savedRes = await saveConnection(request("/api/ai/providers", { action: "save", provider: "openrouter", freeOnly: true }));
+  assert.equal(savedRes.status, 200);
+  const savedBody = await savedRes.json();
+  assert.equal(savedBody.providers.find((row: any) => row.id === "openrouter").freeOnly, true);
+  assert.equal(config().defaultModel, "openrouter/free");
+  assert.equal(publicSettings().aiProviders!.find(row => row.id === "openrouter")?.freeOnly, true);
+
+  let upstreamChatCalled = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.hostname === "127.0.0.1") {
+      upstreamChatCalled++;
+      const payload = JSON.parse(String(init?.body));
+      assert.equal(payload.provider, "openrouter");
+      assert.equal(payload.model, "nvidia/nemotron-3.5-lightning:free");
+      assert.equal(payload.require_model_lock, true);
+      return new Response("event: done\ndata: {}\n\n", { headers: { "content-type": "text/event-stream" } });
+    }
+    if (url.pathname.endsWith("/key")) return Response.json({ data: { label: "ok" } });
+    if (url.pathname.endsWith("/models")) {
+      return Response.json({
+        data: [
+          { id: "anthropic/claude-opus-4", name: "Claude Opus" },
+          { id: "nvidia/nemotron-3.5-lightning:free", name: "Nemotron Free" },
+          { id: "openrouter/free", name: "Free Models Router" },
+          { id: "google/gemma-4-31b-it:free", name: "Gemma 4 Free" },
+        ],
+      });
+    }
+    return Response.json({ choices: [{ message: { content: "OK" } }] });
+  });
+
+  // With freeOnly enabled, /api/ai/models returns ONLY openrouter/free (first) + :free models.
+  const freeOnlyList = await providerModels("openrouter", "hermes", true);
+  assert.deepEqual(freeOnlyList.map(m => m.id), ["openrouter/free", "google/gemma-4-31b-it:free", "nvidia/nemotron-3.5-lightning:free"]);
+  assert.equal(freeOnlyList.every(m => m.free === true), true);
+
+  // Explicit query param freeOnly=0 previews all models without changing saved setting.
+  const allRes = await models(request("/api/ai/models?provider=openrouter&freeOnly=0"));
+  assert.equal(allRes.status, 200);
+  assert.equal((await allRes.json()).models.length, 4);
+
+  // Paid models are blocked in testAIModel, PATCH /api/settings, and Hermes chat route while freeOnly is true.
+  const paidTest = await testModel(request("/api/ai/test", { provider: "openrouter", model: "anthropic/claude-opus-4" }));
+  assert.equal(paidTest.status, 400);
+  const paidDefault = await settings(new Request("http://localhost/api/settings", { method: "PATCH", headers: { host: "localhost", "x-axercise-client": "workspace" }, body: JSON.stringify({ defaultProvider: "openrouter", defaultModel: "anthropic/claude-opus-4" }) }));
+  assert.equal(paidDefault.status, 400);
+  const paidChat = await chat(request("/api/hermes/api/sessions/fixture/chat/stream", { message: "hi", provider: "openrouter", model: "anthropic/claude-opus-4" }), { params: Promise.resolve({ path: ["api", "sessions", "fixture", "chat", "stream"] }) });
+  assert.equal(paidChat.status, 400);
+  assert.equal(upstreamChatCalled, 0);
+
+  // Free model chat succeeds and sends require_model_lock=true so turn 2+ stays on OpenRouter.
+  const freeChat = await chat(request("/api/hermes/api/sessions/fixture/chat/stream", { message: "hi", provider: "openrouter", model: "nvidia/nemotron-3.5-lightning:free" }), { params: Promise.resolve({ path: ["api", "sessions", "fixture", "chat", "stream"] }) });
+  assert.equal(freeChat.status, 200);
+  assert.equal(upstreamChatCalled, 1);
+
+  // preferredModelForProvider ignores stale paid model when freeOnly is enabled.
+  assert.equal(
+    preferredModelForProvider(
+      "openrouter",
+      [{ id: "openrouter", label: "OpenRouter", configured: true, keyConfigured: true, baseUrl: "", model: "openai/gpt-5", freeOnly: true, accounts: [] }],
+      freeOnlyList,
+      "openrouter",
+      "openai/gpt-5",
+    ),
+    "openrouter/free",
+  );
+});

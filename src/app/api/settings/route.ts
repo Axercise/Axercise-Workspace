@@ -3,6 +3,7 @@ import { z } from "zod";
 import { body, fail, localRequest, AppError } from "@/server/http";
 import { publicSettings, updateConfig } from "@/server/store";
 import { aiProviderId, aiModelId } from "@/server/ai";
+import { isOpenRouterFreeModel } from "@/lib/ai";
 export const runtime = "nodejs";
 export async function GET(req: Request) { try { localRequest(req); return NextResponse.json(publicSettings()); } catch (e) { return fail(e); } }
 const schema = z.object({
@@ -15,6 +16,11 @@ export async function PATCH(req: Request) {
   try {
     localRequest(req); const v = schema.parse(await body(req, 12000));
     const result = updateConfig(c => {
+      const nextProvider = v.defaultProvider || c.defaultProvider;
+      const nextModel = v.defaultModel || c.defaultModel;
+      if ((v.defaultProvider || v.defaultModel) && nextProvider === "openrouter" && c.aiProviders?.openrouter?.freeOnly && !isOpenRouterFreeModel(nextModel)) {
+        throw new AppError("เปิดโหมด OpenRouter เฉพาะโมเดล :free อยู่ กรุณาเลือกโมเดลที่ลงท้ายด้วย :free หรือ openrouter/free (หรือปิดโหมดเฉพาะฟรีในตั้งค่า)", 400);
+      }
       if (v.defaultProvider) c.defaultProvider = v.defaultProvider;
       if (v.defaultModel) c.defaultModel = v.defaultModel;
       if (v.defaultProvider || v.defaultModel) { c.aiProviders ||= {}; (c.aiProviders[c.defaultProvider] ||= {}).model = c.defaultModel; }
