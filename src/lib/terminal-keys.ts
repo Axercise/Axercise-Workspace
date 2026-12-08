@@ -96,6 +96,22 @@ export function clampTerminalFontSize(size: number): number {
   return Math.max(10, Math.min(20, Math.round(size)));
 }
 
+export type TerminalFocusPolicyInput = {
+  viewportWidth: number;
+  coarsePointer: boolean;
+};
+
+/**
+ * Programmatic xterm.focus() opens the OS soft keyboard on mobile browsers.
+ * Auto-focus only on non-touch desktop viewports; on mobile/touch devices,
+ * open the keyboard only when the user explicitly taps the terminal screen
+ * or opens the compose input.
+ */
+export function shouldAutoFocusTerminal({ viewportWidth, coarsePointer }: TerminalFocusPolicyInput): boolean {
+  if (coarsePointer) return false;
+  return viewportWidth > 820;
+}
+
 export type TerminalBufferLike = {
   length: number;
   getLine: (index: number) => { isWrapped?: boolean; translateToString: (trimRight?: boolean) => string } | undefined;

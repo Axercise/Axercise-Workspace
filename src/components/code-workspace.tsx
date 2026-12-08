@@ -57,10 +57,18 @@ function useMobileCodeViewport(floating: boolean) {
       return;
     }
     const vv = window.visualViewport;
+    let wasKeyboardOpen = false;
     const sync = () => {
       const height = Math.round(vv.height);
+      const nextKeyboardOpen = window.innerHeight - vv.height > 130;
       setViewportHeight(height > 200 ? height : undefined);
-      setKeyboardOpen(window.innerHeight - vv.height > 130);
+      setKeyboardOpen(nextKeyboardOpen);
+      // Clear lingering xterm textarea focus on Android after dismissing the soft keyboard.
+      if (wasKeyboardOpen && !nextKeyboardOpen) {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.classList.contains("xterm-helper-textarea")) active.blur();
+      }
+      wasKeyboardOpen = nextKeyboardOpen;
     };
     sync();
     vv.addEventListener("resize", sync);

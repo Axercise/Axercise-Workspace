@@ -6,6 +6,7 @@ import {
   encodeSpecialKey,
   extractBufferText,
   formatTerminalPaste,
+  shouldAutoFocusTerminal,
 } from "../src/lib/terminal-keys";
 
 test("encodes normal and DECCKM application cursor keys for TUI session pickers", () => {
@@ -72,4 +73,13 @@ test("clamps terminal font sizes safely and extracts wrapped xterm buffer lines 
   const buffer = { length: lines.length, getLine: (index: number) => lines[index] };
   assert.equal(extractBufferText(buffer, 10), "C:\\workspace> agy\nlong output part 1 part 2");
   assert.equal(extractBufferText({ length: 0, getLine: () => undefined }), "");
+});
+
+test("disables automatic xterm focus on mobile and touch devices to avoid virtual keyboard popups", () => {
+  assert.equal(shouldAutoFocusTerminal({ viewportWidth: 1440, coarsePointer: false }), true);
+  assert.equal(shouldAutoFocusTerminal({ viewportWidth: 821, coarsePointer: false }), true);
+  assert.equal(shouldAutoFocusTerminal({ viewportWidth: 820, coarsePointer: false }), false);
+  assert.equal(shouldAutoFocusTerminal({ viewportWidth: 390, coarsePointer: true }), false);
+  assert.equal(shouldAutoFocusTerminal({ viewportWidth: 844, coarsePointer: true }), false);
+  assert.equal(shouldAutoFocusTerminal({ viewportWidth: 1024, coarsePointer: true }), false);
 });

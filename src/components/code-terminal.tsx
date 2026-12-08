@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { Terminal } from "@xterm/xterm";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronUp, ClipboardCopy, ClipboardPaste, CornerDownLeft, Keyboard, MessageSquareText, Minus, MoreHorizontal, Plus, Terminal as TerminalIcon, X } from "lucide-react";
 import { api, consumeSSE } from "@/lib/client";
-import { clampTerminalFontSize, encodeCtrlChar, encodeSpecialKey, extractBufferText, formatTerminalPaste, type TerminalSpecialKey } from "@/lib/terminal-keys";
+import { clampTerminalFontSize, encodeCtrlChar, encodeSpecialKey, extractBufferText, formatTerminalPaste, shouldAutoFocusTerminal, type TerminalSpecialKey } from "@/lib/terminal-keys";
 import { Button } from "./ui/button";
 import "@xterm/xterm/css/xterm.css";
 import "./code-terminal.css";
@@ -28,6 +28,15 @@ function endConnection(project: string, current: Connection) {
   void fetch(endpoint, {
     method: "POST", headers, keepalive: true, body: JSON.stringify({ action: "close", project, id: current.id }),
   }).catch(() => {});
+}
+
+function allowAutoFocus(win?: Window): boolean {
+  const target = win || (typeof window !== "undefined" ? window : undefined);
+  if (!target) return false;
+  return shouldAutoFocusTerminal({
+    viewportWidth: target.innerWidth,
+    coarsePointer: target.matchMedia("(pointer: coarse)").matches,
+  });
 }
 
 function initialFontSize() {
@@ -116,13 +125,17 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
     }
   }, [project]);
 
+  const focusDesktopTerminal = useCallback(() => {
+    if (allowAutoFocus(ownerWindow)) emulator.current?.focus();
+  }, [ownerWindow]);
+
   const sendSpecial = useCallback((key: TerminalSpecialKey) => {
     const term = emulator.current;
     const sequence = encodeSpecialKey(key, { applicationCursor: !!term?.modes?.applicationCursorKeysMode });
     setCtrlArmed(false);
     sendRaw(sequence);
-    term?.focus();
-  }, [sendRaw]);
+    focusDesktopTerminal();
+  }, [focusDesktopTerminal, sendRaw]);
 
   const notifyStatus = useCallback((text: string) => {
     setMessage(text);
@@ -215,10 +228,10 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
     const win = ownerWindow || window;
     const frame = win.requestAnimationFrame(() => {
       fitTerminal.current();
-      if (sheet === "none") emulator.current?.focus();
+      if (sheet === "none") focusDesktopTerminal();
     });
     return () => { win.cancelAnimationFrame(frame); };
-  }, [ownerWindow, visible, keypadVisible, extraKeysOpen, sheet]);
+  }, [ownerWindow, visible, keypadVisible, extraKeysOpen, sheet, focusDesktopTerminal]);
 
   useEffect(() => {
     if (sheet === "compose") requestAnimationFrame(() => composeInput.current?.focus());
@@ -244,7 +257,7 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
       const url = endpoint + "?" + new URLSearchParams({ project, id });
       const response = await fetch(url, { headers, signal: current.abort.signal });
       await consumeSSE(response, (event, value) => {
-        if (event === "ready") { setPhase("running"); term.focus(); }
+        if (event === "ready") { setPhase("running"); focusDesktopTerminal(); }
         if (event === "output" && typeof value.data === "string") term.write(value.data);
         if (event === "exit") setMessage(typeof value.code === "number" ? `CMD ปิดแล้ว · exit ${value.code}` : "CMD ปิดแล้ว");
       });
@@ -271,7 +284,7 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
       }
       const payload = formatTerminalPaste(text, !!emulator.current?.modes?.bracketedPasteMode);
       sendRaw(payload);
-      emulator.current?.focus();
+      focusDesktopTerminal();
       notifyStatus("วางข้อความลง Terminal แล้ว");
     } catch {
       setSheet("compose");
@@ -299,18 +312,29 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
     setSheet("copy");
   }
 
+  function closeSheet() {
+    composeInput.current?.blur();
+    copyOutput.current?.blur();
+    setSheet("none");
+    focusDesktopTerminal();
+  }
+
   function sendComposed(withEnter: boolean) {
     if (phase !== "running") return;
     const payload = formatTerminalPaste(composeText, !!emulator.current?.modes?.bracketedPasteMode);
     if (payload) sendRaw(payload);
     if (withEnter) sendRaw("\r");
+    composeInput.current?.blur();
     setComposeText("");
     setSheet("none");
-    emulator.current?.focus();
+    focusDesktopTerminal();
   }
 
   function repeatKeyProps(key: TerminalSpecialKey) {
     return {
+      onMouseDown: (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+      },
       onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
         stopRepeat();
@@ -330,6 +354,9 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
 
   function instantKeyProps(action: () => void) {
     return {
+      onMouseDown: (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+      },
       onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
         event.preventDefault();
         action();
@@ -402,7 +429,7 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
     {sheet === "compose" && <div className="code-terminal-sheet" role="region" aria-label="พิมพ์หรือวางข้อความลง Terminal">
       <div className="code-terminal-sheet-head">
         <strong>พิมพ์ / วางข้อความเข้า Terminal</strong>
-        <button type="button" className="icon-button" aria-label="ปิดช่องพิมพ์ข้อความ" onClick={() => { setSheet("none"); emulator.current?.focus(); }}><X size={16} /></button>
+        <button type="button" className="icon-button" aria-label="ปิดช่องพิมพ์ข้อความ" onClick={closeSheet}><X size={16} /></button>
       </div>
       <textarea
         ref={composeInput}
@@ -420,7 +447,7 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
     {sheet === "copy" && <div className="code-terminal-sheet" role="region" aria-label="เลือกและคัดลอกข้อความจาก Terminal">
       <div className="code-terminal-sheet-head">
         <strong>เลือก / คัดลอกผลลัพธ์จาก Terminal</strong>
-        <button type="button" className="icon-button" aria-label="ปิดหน้าต่างคัดลอก" onClick={() => { setSheet("none"); emulator.current?.focus(); }}><X size={16} /></button>
+        <button type="button" className="icon-button" aria-label="ปิดหน้าต่างคัดลอก" onClick={closeSheet}><X size={16} /></button>
       </div>
       <textarea ref={copyOutput} className="code-terminal-copy-box" rows={7} readOnly value={copyBuffer} />
       <div className="code-terminal-sheet-actions">
@@ -438,7 +465,7 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
       <div className="code-terminal-utility-row">
         <button type="button" disabled={phase !== "running"} {...instantKeyProps(() => { void pasteFromClipboard(); })} title="วางจากคลิปบอร์ด"><ClipboardPaste size={14} aria-hidden="true" /><span>วาง</span></button>
         <button type="button" {...instantKeyProps(() => { void copyFromTerminal(); })} title="คัดลอกข้อความ"><ClipboardCopy size={14} aria-hidden="true" /><span>คัดลอก</span></button>
-        <button type="button" className={sheet === "compose" ? "active" : ""} disabled={phase !== "running"} onClick={() => setSheet(value => value === "compose" ? "none" : "compose")} title="พิมพ์หรือวางข้อความภาษาไทย"><MessageSquareText size={14} aria-hidden="true" /><span>พิมพ์</span></button>
+        <button type="button" className={sheet === "compose" ? "active" : ""} disabled={phase !== "running"} onClick={() => { if (sheet === "compose") closeSheet(); else setSheet("compose"); }} title="พิมพ์หรือวางข้อความภาษาไทย"><MessageSquareText size={14} aria-hidden="true" /><span>พิมพ์</span></button>
         <button type="button" {...instantKeyProps(() => scrollLines(-10))} title="เลื่อนดูข้อความด้านบน" aria-label="เลื่อนขึ้น"><ChevronUp size={15} aria-hidden="true" /></button>
         <button type="button" {...instantKeyProps(() => scrollLines(10))} title="เลื่อนลง" aria-label="เลื่อนลง"><ChevronDown size={15} aria-hidden="true" /></button>
         <button type="button" {...instantKeyProps(scrollToBottom)} title="ไปบรรทัดล่าสุด">ล่างสุด</button>
@@ -464,7 +491,7 @@ export function CodeTerminal({ project, label, ownerWindow, visible = true, onCl
       <div className="code-terminal-key-row" aria-label="ปุ่มลูกศรและปุ่มควบคุมหลัก">
         <button type="button" disabled={phase !== "running"} {...instantKeyProps(() => sendSpecial("esc"))}>Esc</button>
         <button type="button" disabled={phase !== "running"} {...instantKeyProps(() => sendSpecial("tab"))}>Tab</button>
-        <button type="button" className={ctrlArmed ? "active" : ""} aria-pressed={ctrlArmed} disabled={phase !== "running"} {...instantKeyProps(() => { setCtrlArmed(value => !value); emulator.current?.focus(); })}>Ctrl</button>
+        <button type="button" className={ctrlArmed ? "active" : ""} aria-pressed={ctrlArmed} disabled={phase !== "running"} {...instantKeyProps(() => { setCtrlArmed(value => !value); focusDesktopTerminal(); })}>Ctrl</button>
         <button type="button" className="danger" disabled={phase !== "running"} {...instantKeyProps(() => sendSpecial("ctrl-c"))}>^C</button>
         <button type="button" disabled={phase !== "running"} aria-label="ลูกศรซ้าย" {...repeatKeyProps("left")}><ArrowLeft size={16} aria-hidden="true" /></button>
         <button type="button" disabled={phase !== "running"} aria-label="ลูกศรลง" {...repeatKeyProps("down")}><ArrowDown size={16} aria-hidden="true" /></button>
