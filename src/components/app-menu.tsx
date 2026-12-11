@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { DropdownMenu } from "radix-ui";
-import { ArrowLeft, ArrowUpRight, Bell, BookOpen, Bookmark, Brain, CalendarDays, Check, ChevronUp, Code2, LayoutDashboard, ListTodo, Menu, Moon, Settings2, Sunrise } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Bell, BookOpen, Bookmark, Brain, CalendarDays, Check, ChevronUp, Code2, Gauge, LayoutDashboard, ListTodo, Menu, Moon, Settings2, Sunrise } from "lucide-react";
 import { api } from "@/lib/client";
 import type { BriefingFeed } from "@/lib/briefings";
 import { openAfk } from "./ai-afk";
+import { openUsageCenter } from "./usage-center";
 
 const systems = [
   { id: "workspace", href: "/", label: "Workspace", description: "คุยกับ Hermes และผู้ช่วยของคุณ", icon: LayoutDashboard },
@@ -68,6 +69,7 @@ export function AppMenu({ current, disabled = false, compact = false, drafts = 0
       <DropdownMenu.Separator className="app-menu-separator" /><DropdownMenu.Label className="app-menu-section-label">เครื่องมือด่วน</DropdownMenu.Label>
       {quickItem("brain", "Brain Dump", Brain, onPanel ? "Ctrl B" : undefined)}{quickItem("tasks", "To-do / Eisenhower", ListTodo)}{quickItem("calendar", "ปฏิทิน", CalendarDays)}
       <DropdownMenu.Separator className="app-menu-separator" />{quickItem("settings", "ตั้งค่าและการเชื่อมต่อ", Settings2)}
+      <DropdownMenu.Item className="app-menu-quick" onSelect={() => { openingAfk.current = true; openUsageCenter(); }}><Gauge size={18} aria-hidden="true" /><span>AI Usage และโควต้าคงเหลือ</span><ArrowUpRight size={14} className="app-menu-item-arrow" aria-hidden="true" /></DropdownMenu.Item>
       <DropdownMenu.Item className="app-menu-quick" onSelect={() => { openingAfk.current = true; openAfk(); }}><Moon size={18} aria-hidden="true" /><span>โหมดพักจอ (AFK)</span><kbd aria-hidden="true">Ctrl Alt A</kbd></DropdownMenu.Item>
       <DropdownMenu.Item className="app-menu-quick" onSelect={() => window.dispatchEvent(new Event("axercise:utility-dock"))}><Bell size={18} aria-hidden="true" /><span>แสดง / ซ่อนปุ่มสถานะ</span></DropdownMenu.Item>
       <DropdownMenu.Arrow className="app-menu-arrow" width={16} height={8} />

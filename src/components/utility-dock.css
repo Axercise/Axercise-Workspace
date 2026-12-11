@@ -30,7 +30,7 @@
 .utility-dock[data-dragging] { box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65), 0 0 18px rgba(99, 102, 241, 0.24); }
 .utility-dock[data-dragging] .utility-dock-grip { cursor: grabbing; }
 .utility-dock-actions { display: flex; align-items: center; gap: 6px; }
-.utility-dock .utility-dock-actions > :is(.notification-launcher, .health-launcher, .afk-launcher) {
+.utility-dock .utility-dock-actions > :is(.notification-launcher, .health-launcher, .afk-launcher, .usage-launcher) {
   position: relative;
   right: auto;
   bottom: auto;
@@ -43,7 +43,7 @@
 }
 .utility-dock[data-hidden="true"],
 .utility-dock[data-hidden="true"] .utility-dock-actions { display: contents; }
-.utility-dock[data-hidden="true"] :is(.utility-dock-grip, .utility-dock-hide, .notification-launcher, .health-launcher, .afk-launcher) { display: none; }
+.utility-dock[data-hidden="true"] :is(.utility-dock-grip, .utility-dock-hide, .notification-launcher, .health-launcher, .afk-launcher, .usage-launcher) { display: none; }
 .utility-dock-restore {
   position: fixed;
   right: 12px;
