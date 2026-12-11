@@ -12,6 +12,7 @@ import { kinds } from "@/lib/learning";
 import { disciplineOf, studyOccurrences, studySummary } from "@/lib/study-discipline";
 import { libraryList, libraryRead, saveLibrary, deleteLibrary, importAgentLibraryFile } from "@/server/library";
 import { saveAndScheduleLearning, syncAssignmentTask, syncPlanTasks, syncLearningCalendar } from "@/server/learning-integrations";
+import { profileFileKindSchema, readAgentProfileBundle, saveAgentProfileFile } from "@/server/agent-files";
 const schema = z.object({ action: z.string().max(60), agent: z.enum(["hermes", "secretary", "developer"]), args: z.record(z.string(), z.unknown()).default({}) });
 export async function POST(req: Request) {
   try {
@@ -46,6 +47,8 @@ export async function POST(req: Request) {
       case "reminders_list": result = reminderFeed(); break;
       case "reminders_update": { updateReminder(z.string().regex(/^[a-f0-9]{24}$/).parse(args.id), z.enum(["acknowledge", "snooze", "resume"]).parse(args.action), args.minutes === undefined ? 10 : z.number().int().min(1).max(1440).parse(args.minutes)); result = reminderFeed(); break; }
       case "agent_delegate": result = await delegate(agent, z.enum(["secretary", "developer"]).parse(args.target), z.string().parse(args.prompt)); break;
+      case "agent_profile_read": result = readAgentProfileBundle(agent); break;
+      case "agent_profile_save": result = saveAgentProfileFile({ agent, kind: profileFileKindSchema.parse(args.kind), content: z.string().parse(args.content), expectedRevision: z.string().min(1).parse(args.revision) }); break;
       case "learning_list": {
         const state = readLearning(), kind = args.kind ? z.enum(kinds as [typeof kinds[number], ...typeof kinds[number][]]).parse(args.kind) : undefined;
         const courseId = args.courseId ? z.uuid().parse(args.courseId) : undefined;
