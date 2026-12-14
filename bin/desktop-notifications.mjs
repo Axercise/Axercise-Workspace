@@ -49,6 +49,34 @@ export async function sendDesktopBriefings(deliveries = []) {
     } catch { active.delete(key); await report("failed"); }
   }
 }
+function openTeamsAlert(url) {
+  if (!/^http:\/\/127\.0\.0\.1:3210\/\?teams_alert=[a-f0-9]{24}$/.test(url)) return;
+  spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+}
+export async function sendDesktopTeamsAlerts(deliveries = []) {
+  if (!deliveries.length) return;
+  const ready = await initializeDesktopNotifications();
+  for (const item of deliveries) {
+    if (!/^[a-f0-9]{24}$/.test(item.deliveryId || "") || !/^[a-f0-9]{24}$/.test(item.alertId || "")) continue;
+    const report = action => feedback({ deliveryId: item.deliveryId, action }, "msteams");
+    if (!ready) { await report("failed"); continue; }
+    const key = `msteams:${item.deliveryId}`;
+    if (active.has(key)) continue;
+    active.set(key, Date.now()); let failed = false;
+    const actions = item.urgency === "urgent" ? ["รับทราบ", "เลื่อน 10 นาที", "เปิดดู"] : ["รับทราบ", "เปิดดู"];
+    try {
+      toaster.notify({ title: item.title, message: item.message, appID, id: 0x30000000 + parseInt(item.alertId.slice(0, 7), 16), sound: item.sound, duration: "long", actions }, async (error, response, metadata) => {
+        active.delete(key);
+        if (error) { failed = true; await report("failed"); return; }
+        const action = metadata?.activationType || metadata?.activationValue || response;
+        if (action === "รับทราบ") await report("acknowledge");
+        else if (action === "เลื่อน 10 นาที") await report("snooze");
+        else if (action === "เปิดดู" || action === "activate" || action === "click") openTeamsAlert(item.url);
+      });
+      setTimeout(() => { if (!failed) void report("sent"); }, 1500).unref();
+    } catch { active.delete(key); await report("failed"); }
+  }
+}
 export async function initializeDesktopNotifications() {
   if (process.platform !== "win32") { await feedback({ action: "health", available: false, error: "การแจ้งเตือน native รองรับ Windows; ใช้การแจ้งเตือนจากเบราว์เซอร์แทนได้" }); return false; }
   if (installed) { await feedback({ action: "health", available: true }); return true; }

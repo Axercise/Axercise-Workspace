@@ -1,0 +1,30 @@
+.msteams-panel{display:grid;gap:16px}
+.msteams-status-grid{display:flex;flex-wrap:wrap;gap:8px}
+.msteams-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;font-size:12px;border:1px solid rgba(148,163,184,.24);background:rgba(15,23,42,.72);color:#cbd5e1}
+.msteams-pill.ok{border-color:rgba(52,211,153,.4);background:rgba(16,185,129,.12);color:#a7f3d0}
+.msteams-pill.warn{border-color:rgba(251,191,36,.42);background:rgba(245,158,11,.12);color:#fde68a}
+.msteams-pill.info{border-color:rgba(129,140,248,.42);background:rgba(99,102,241,.14);color:#c7d2fe}
+.msteams-section{display:grid;gap:12px;padding:15px 16px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(10,15,26,.64)}
+.msteams-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.msteams-section-head h4{margin:0;font-size:15px;color:#f1f5f9}
+.msteams-section-head span{font-size:12px;color:#94a3b8}
+.msteams-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.msteams-check{display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0;cursor:pointer}
+.msteams-check input{width:16px;height:16px;accent-color:#6366f1;flex-shrink:0}
+.msteams-check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px}
+.msteams-inline-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.msteams-code-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid rgba(148,163,184,.22);border-radius:8px;background:#070a11;font-size:12px;color:#e2e8f0;overflow-x:auto}
+.msteams-code-row code{flex:1;min-width:0;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.msteams-device-box{display:grid;gap:8px;padding:12px;border:1px solid rgba(129,140,248,.42);border-radius:10px;background:rgba(99,102,241,.1)}
+.msteams-device-code{font-size:22px;font-weight:700;letter-spacing:2px;color:#fff;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.msteams-secret-reveal{display:grid;gap:8px;padding:12px;border:1px solid rgba(52,211,153,.42);border-radius:10px;background:rgba(16,185,129,.1);color:#d1fae5;font-size:13px}
+.msteams-details{border:1px solid rgba(148,163,184,.18);border-radius:9px;padding:10px 12px;background:rgba(7,10,16,.55);font-size:13px;color:#cbd5e1}
+.msteams-details summary{cursor:pointer;font-weight:500;color:#e2e8f0}
+.msteams-details pre{margin:8px 0 0;padding:10px;border-radius:8px;background:#05070c;border:1px solid rgba(148,163,184,.16);font-size:12px;overflow-x:auto;color:#c7d2fe}
+.msteams-team-list{display:grid;gap:8px;max-height:220px;overflow-y:auto;padding-right:4px}
+.msteams-team-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid rgba(148,163,184,.18);border-radius:9px;background:rgba(15,23,42,.55)}
+.msteams-team-meta{min-width:0;flex:1}
+.msteams-team-meta strong{display:block;font-size:13px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msteams-team-meta small{display:block;font-size:12px;color:#94a3b8}
+.msteams-team-row select{padding:5px 8px;font-size:12px;flex-shrink:0}
+.msteams-hint{border:1px solid rgba(251,191,36,.38);background:rgba(245,158,11,.1);border-radius:9px;padding:10px 12px;color:#fde68a;font-size:13px;line-height:1.7}

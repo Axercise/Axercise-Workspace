@@ -16,6 +16,19 @@ export type PublicSettings = {
   aiProviders?: import("./ai").AIProviderConnection[];
   notion: { configured: boolean; parentPageId: string; tasksReady: boolean; notesReady: boolean };
   google: { configured: boolean; connected: boolean; clientId: string; calendarId: string };
+  msteams?: {
+    graphConfigured: boolean;
+    graphConnected: boolean;
+    tenantId: string;
+    clientId: string;
+    hasClientSecret: boolean;
+    includeEducationScope: boolean;
+    accountEmail?: string;
+    accountName?: string;
+    webhookEnabled: boolean;
+    webhookSecretConfigured: boolean;
+    lastAuthError?: string;
+  };
   discord: { agent: AgentId; tokenConfigured: boolean; allowedUserId: string; channelId: string; reminderMinutes: number }[];
 };
 export type ModelOption = { id: string; provider: string; label: string; vision?: boolean; free?: boolean };

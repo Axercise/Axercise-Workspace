@@ -12,6 +12,7 @@ const code = [
   "home = pathlib.Path(os.environ['HERMES_HOME'])",
   "raw = yaml.safe_load((home / 'config.yaml').read_text(encoding='utf-8'))",
   "assert 'axercise' in raw['mcp_servers'], 'Workspace tools are not configured'",
+  "assert 'msteams' in raw['mcp_servers'], 'MS Teams MCP server is not configured'",
   "assert raw['terminal']['backend'] == 'local', 'Unexpected terminal backend'",
   "assert raw['approvals']['mode'] == ('off' if os.environ['HERMES_YOLO_MODE'] == 'true' else 'manual'), 'Unexpected permission mode'",
   "print(json.dumps({'valid': True, 'api_enabled': True, 'workspace_tools': True}))",

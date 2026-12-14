@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { body, fail, localRequest, AppError } from "@/server/http";
 import { listTasks, listNotes, saveTask, saveNote, archiveNotion } from "@/server/notion";
@@ -13,6 +13,8 @@ import { disciplineOf, studyOccurrences, studySummary } from "@/lib/study-discip
 import { libraryList, libraryRead, saveLibrary, deleteLibrary, importAgentLibraryFile } from "@/server/library";
 import { saveAndScheduleLearning, syncAssignmentTask, syncPlanTasks, syncLearningCalendar } from "@/server/learning-integrations";
 import { profileFileKindSchema, readAgentProfileBundle, saveAgentProfileFile } from "@/server/agent-files";
+import { dispatchTeamsDiscord, runTeamsScan, teamsFeed, updateTeamsAlert, updateTeamsSettings } from "@/server/msteams";
+import { listChannelMessageReplies, listChannelMessages, listChatMessages, listChats, listEducationAssignments, listJoinedTeams, listTeamChannels } from "@/server/msteams-graph";
 const schema = z.object({ action: z.string().max(60), agent: z.enum(["hermes", "secretary", "developer"]), args: z.record(z.string(), z.unknown()).default({}) });
 export async function POST(req: Request) {
   try {
@@ -65,6 +67,61 @@ export async function POST(req: Request) {
         const placement = args.quadrant === undefined ? undefined : z.number().int().min(0).max(3).parse(args.quadrant);
         result = destination === "tasks" ? kind === "plans" ? await syncPlanTasks(id) : await syncAssignmentTask(id, undefined, placement) : await syncLearningCalendar(kind as "plans" | "assessments", id); break;
       }
+      case "msteams_status": {
+        const feed = teamsFeed();
+        result = { connection: feed.connection, settings: feed.settings, unreadCount: feed.unreadCount, urgentCount: feed.urgentCount, teamCount: feed.teams.length, discordConfigured: feed.discordConfigured, nativeAvailable: feed.nativeAvailable };
+        break;
+      }
+      case "msteams_teams_list": {
+        const refresh = args.refresh === true;
+        if (refresh) {
+          const live = await listJoinedTeams();
+          const feed = teamsFeed();
+          result = live.map(team => {
+            const cached = feed.teams.find(t => t.id === team.id);
+            return { ...team, watched: feed.settings.watchedTeamIds.includes(team.id), ignored: feed.settings.ignoredTeamIds.includes(team.id), matchedCourseCode: cached?.matchedCourseCode, matchedCourseTitle: cached?.matchedCourseTitle, channels: cached?.channels || [] };
+          });
+        } else {
+          const feed = teamsFeed();
+          result = feed.teams.length ? feed.teams : (feed.connection.graphConnected ? await listJoinedTeams() : []);
+        }
+        break;
+      }
+      case "msteams_channels_list": result = await listTeamChannels(z.string().min(1).max(256).parse(args.teamId)); break;
+      case "msteams_messages_read": {
+        const teamId = z.string().min(1).max(256).parse(args.teamId);
+        const channelId = z.string().min(1).max(256).parse(args.channelId);
+        const limit = args.limit === undefined ? 15 : z.number().int().min(1).max(50).parse(args.limit);
+        result = args.messageId
+          ? await listChannelMessageReplies(teamId, channelId, z.string().min(1).max(256).parse(args.messageId), limit)
+          : await listChannelMessages(teamId, channelId, limit);
+        break;
+      }
+      case "msteams_chats_list": result = await listChats(args.limit === undefined ? 15 : z.number().int().min(1).max(40).parse(args.limit)); break;
+      case "msteams_chat_messages_read": result = await listChatMessages(z.string().min(1).max(256).parse(args.chatId), args.limit === undefined ? 15 : z.number().int().min(1).max(50).parse(args.limit)); break;
+      case "msteams_assignments_list": result = await listEducationAssignments(args.limit === undefined ? 25 : z.number().int().min(1).max(50).parse(args.limit)); break;
+      case "msteams_alerts_list": {
+        const statusFilter = args.status === undefined ? "pending" : z.enum(["pending", "acknowledged", "all"]).parse(args.status);
+        const urgencyFilter = args.urgency === undefined ? "all" : z.enum(["urgent", "important", "all"]).parse(args.urgency);
+        const limit = args.limit === undefined ? 30 : z.number().int().min(1).max(100).parse(args.limit);
+        const feed = teamsFeed();
+        const filtered = feed.alerts.filter(a => (statusFilter === "all" || a.status === statusFilter) && (urgencyFilter === "all" || a.urgency === urgencyFilter)).slice(0, limit);
+        result = { alerts: filtered, unreadCount: feed.unreadCount, urgentCount: feed.urgentCount, connection: feed.connection };
+        break;
+      }
+      case "msteams_alerts_scan": {
+        const scan = await runTeamsScan(true);
+        try { after(() => dispatchTeamsDiscord()); } catch { void dispatchTeamsDiscord().catch(() => {}); }
+        const feed = teamsFeed();
+        result = { ...scan, unreadCount: feed.unreadCount, urgentCount: feed.urgentCount, alerts: feed.alerts.filter(a => a.status === "pending").slice(0, 20), connection: feed.connection };
+        break;
+      }
+      case "msteams_alerts_update": {
+        updateTeamsAlert(z.string().regex(/^[a-f0-9]{24}$/).parse(args.id), z.enum(["acknowledge", "snooze", "dismiss", "resume"]).parse(args.action), args.minutes === undefined ? 10 : z.number().int().min(1).max(1440).parse(args.minutes));
+        result = teamsFeed();
+        break;
+      }
+      case "msteams_settings_update": result = updateTeamsSettings(args); break;
       default: throw new AppError("ไม่พบเครื่องมือ", 404);
     }
     return NextResponse.json(result);

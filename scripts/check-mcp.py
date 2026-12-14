@@ -37,7 +37,19 @@ async def main():
                 reminders = await client.call_tool("reminders_list", {})
                 assert not reminders.is_error
                 assert ("agent_delegate" in names) == (agent == "hermes")
-                print(json.dumps({"agent": agent, "tools": len(names), "mcp_client": "passed"}), flush=True)
+        teams_server = cfg["mcp_servers"]["msteams"]
+        teams_params = StdioServerParameters(command=teams_server["command"], args=teams_server["args"], env=teams_server["env"])
+        async with stdio_client(teams_params) as (read, write):
+            async with ClientSession(read, write) as client:
+                await client.initialize()
+                t_tools = await client.list_tools()
+                t_names = {tool.name for tool in t_tools.tools}
+                assert {"msteams_status", "msteams_alerts_list", "msteams_alerts_scan", "msteams_alerts_update", "msteams_teams_list", "msteams_messages_read"} <= t_names
+                status_res = await client.call_tool("msteams_status", {})
+                assert not status_res.is_error
+                alerts_res = await client.call_tool("msteams_alerts_list", {})
+                assert not alerts_res.is_error
+                print(json.dumps({"agent": agent, "tools": len(names), "msteams_tools": len(t_names), "mcp_client": "passed"}), flush=True)
 
 
 if __name__ == "__main__":
