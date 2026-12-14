@@ -4,16 +4,17 @@ import Link from "next/link";
 import { AppMenu } from "./app-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ContextMenu } from "radix-ui";
-import { ArrowUp, ArrowUpRight, Brain, BookOpen, Bookmark, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Code2, Coffee, FileCode2, FileText, Gauge, ListTodo, Loader2, Maximize2, Menu, MessageSquare, MoreHorizontal, Paperclip, Plus, Search, Settings2, Sparkles, Square, Trash2, Upload, UserRound, X, Briefcase, PanelLeftClose, Save, WifiOff } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Brain, BookOpen, Bookmark, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Code2, Coffee, FileCode2, FileText, Gauge, ListOrdered, ListTodo, Loader2, Maximize2, Menu, MessageSquare, MoreHorizontal, Paperclip, Play, Plus, Search, Settings2, Sparkles, Square, Trash2, Upload, UserRound, X, Briefcase, PanelLeftClose, Save, WifiOff } from "lucide-react";
 import { AGENTS, type AgentId, type CalendarEvent, type Draft, type Message, type ModelOption, type Note, type PublicSettings, type Session, type Task } from "@/lib/types";
 import { AGENT_PROFILE_FILES, type AgentProfileFileKind } from "@/lib/agent-files";
 import { extractDroppedFiles, hasDraggedFiles } from "@/lib/chat-drop";
-import { api, consumeSSE } from "@/lib/client";
+import { api } from "@/lib/client";
 import { QUADRANTS, quadrant, todayBangkok } from "@/lib/utils";
 import { readDrafts, writeDrafts } from "@/lib/drafts";
-import { AI_PROVIDERS, detectChatFailure, extractStreamError, isOpenRouterFreeModel, preferredModelForProvider, type AIModelCatalog } from "@/lib/ai";
+import { AI_PROVIDERS, isOpenRouterFreeModel, preferredModelForProvider, type AIModelCatalog } from "@/lib/ai";
 import { hasConfiguredAiProvider, statusPollIntervalMs } from "@/lib/workspace-status";
-import { CHAT_ATTACHMENT_START, CHAT_ATTACHMENT_END, chatLibraryFiles, libraryFileUrl, withoutLibraryContext, type LibraryAsset } from "@/lib/library";
+import { chatLibraryFiles, libraryFileUrl, withoutLibraryContext, type LibraryAsset } from "@/lib/library";
+import { useChatRuntime } from "./chat-runtime";
 import { Button } from "./ui/button";
 import { Modal } from "./ui/dialog";
 import { Settings, type SettingsTab } from "./settings";
@@ -39,10 +40,28 @@ function dayLabel(date: string) { return new Date(`${date}T12:00:00+07:00`).toLo
 function clock(iso: string) { return new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }); }
 export function Workspace() {
   const panelLayout = useWorkspaceLayout();
-  const [agent, setAgent] = useState<AgentId>("hermes"), [status, setStatus] = useState<Status>(), [settingsOpen, setSettingsOpen] = useState(false), [brainOpen, setBrainOpen] = useState(false), [tasksOpen, setTasksOpen] = useState(false), [sidebarOpen, setSidebarOpen] = useState(false), [rightTab, setRightTab] = useState<"calendar" | "tasks" | null>(null);
+  const {
+    hydrated: chatHydrated,
+    activeAgent: agent,
+    runs,
+    setActiveAgent: setAgent,
+    selectSession,
+    startNewChat,
+    syncRestoredSession,
+    refreshSessionMessages,
+    submitPrompt,
+    stopRun,
+    resumeQueue,
+    removeQueued,
+    clearQueue,
+    clearError,
+  } = useChatRuntime();
+  const activeRun = runs[agent];
+  const { session, messages, sending, tool, loadingSession: loadingChat, queue, queuePaused, dirtyTick, lastError } = activeRun;
+  const [status, setStatus] = useState<Status>(), [settingsOpen, setSettingsOpen] = useState(false), [brainOpen, setBrainOpen] = useState(false), [tasksOpen, setTasksOpen] = useState(false), [sidebarOpen, setSidebarOpen] = useState(false), [rightTab, setRightTab] = useState<"calendar" | "tasks" | null>(null);
   const [soulModal, setSoulModal] = useState<{ agent: AgentId; kind: AgentProfileFileKind } | null>(null);
-  const [sessions, setSessions] = useState<Session[]>([]), [session, setSession] = useState<Session>(), [messages, setMessages] = useState<Message[]>([]), [search, setSearch] = useState(""), [allSources, setAllSources] = useState(false);
-  const [input, setInput] = useState(""), [images, setImages] = useState<string[]>([]), [sending, setSending] = useState(false), [tool, setTool] = useState(""), [loadingChat, setLoadingChat] = useState(false), [toast, setToast] = useState("");
+  const [sessions, setSessions] = useState<Session[]>([]), [search, setSearch] = useState(""), [allSources, setAllSources] = useState(false);
+  const [input, setInput] = useState(""), [images, setImages] = useState<string[]>([]), [toast, setToast] = useState("");
   const [chatFiles, setChatFiles] = useState<LibraryAsset[]>([]), [attaching, setAttaching] = useState(false);
   const [chatDragging, setChatDragging] = useState(false);
   const chatDragDepth = useRef(0);
@@ -61,7 +80,7 @@ export function Workspace() {
   const [noteText, setNoteText] = useState(""), [noteBusy, setNoteBusy] = useState(false), [drafts, setDrafts] = useState<Draft[]>([]), [draftsLoaded, setDraftsLoaded] = useState(false), [draftBusy, setDraftBusy] = useState("");
   const scheduledLink = useRef(false);
   const calendarPanel = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null), fileInput = useRef<HTMLInputElement>(null), abort = useRef<AbortController | null>(null), run = useRef(""), agentRef = useRef(agent), statusInit = useRef(false), sessionRef = useRef<Session | undefined>(undefined), composer = useRef<HTMLTextAreaElement>(null);
+  const scroller = useRef<HTMLDivElement>(null), fileInput = useRef<HTMLInputElement>(null), agentRef = useRef(agent), statusInit = useRef(false), sessionRef = useRef<Session | undefined>(undefined), composer = useRef<HTMLTextAreaElement>(null);
   const dateRef = useRef(date), calendarSpanRef = useRef(calendarSpan), providerRef = useRef(provider);
   agentRef.current = agent; sessionRef.current = session; dateRef.current = date; calendarSpanRef.current = calendarSpan; providerRef.current = provider;
   const statusRef = useRef<Status | undefined>(undefined);
@@ -95,7 +114,7 @@ export function Workspace() {
   useEffect(() => { if (draftsLoaded) { try { localStorage.setItem("axercise-brain-draft", noteText); } catch { notify("พื้นที่ฉบับร่างเต็ม กรุณาคัดลอกข้อความเก็บไว้ก่อน"); } } }, [noteText, draftsLoaded, notify]);
   useEffect(() => { refreshAll(); const timer = setInterval(refreshAll, 30000); const focus = () => refreshAll(); window.addEventListener("focus", focus); return () => { clearInterval(timer); window.removeEventListener("focus", focus); }; }, [refreshAll]);
   useEffect(() => { if (statusRef.current && date) void refreshCalendar(); }, [date, calendarSpan, refreshCalendar]);
-  useEffect(() => { setSession(undefined); setMessages([]); setInput(""); setImages([]); setChatFiles([]); setSessions([]); setModels([]); chatDragDepth.current = 0; setChatDragging(false); }, [agent]);
+  useEffect(() => { setInput(""); setImages([]); setChatFiles([]); setSessions([]); setModels([]); chatDragDepth.current = 0; setChatDragging(false); }, [agent]);
   const modalOpen = brainOpen || tasksOpen || settingsOpen || overviewOpen || taskEditor || eventEditor || !!soulModal;
   useEffect(() => {
     if (!chatDragging) return;
@@ -144,40 +163,26 @@ export function Workspace() {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [statusPollMs, refreshStatus]);
-  useEffect(() => { if (ready) void refreshSessions(agent); }, [agent, ready, refreshSessions]);
+  useEffect(() => { if (ready) { void refreshSessions(agent); void syncRestoredSession(agent, ready); } }, [agent, ready, chatHydrated, session?.id, refreshSessions, syncRestoredSession]);
+  useEffect(() => { if (dirtyTick > 0) { void refreshSessions(agent); refreshAll(); } }, [dirtyTick, agent, refreshSessions, refreshAll]);
+  useEffect(() => { if (!lastError) return; notify(lastError.message); clearError(agent); }, [lastError, agent, notify, clearError]);
   useEffect(() => { if (!ready) return; let active = true; api<AIModelCatalog>(`/api/ai/models?agent=${agent}`).then(r => { if (!active) return; setModels(r.models); setModel(prev => { const nextProvider = providerRef.current; const freeOnly = nextProvider === "openrouter" && !!statusRef.current?.settings.aiProviders?.find(row => row.id === "openrouter")?.freeOnly; if (prev.trim() && (!freeOnly || isOpenRouterFreeModel(prev))) return prev; return preferredModelForProvider(nextProvider, statusRef.current?.settings.aiProviders, r.models, statusRef.current?.settings.defaultProvider, statusRef.current?.settings.defaultModel); }); }).catch(() => {}); return () => { active = false; }; }, [agent, ready, modelsRevision]);
-  useEffect(() => { if (!session || session.source !== "discord" || sending) return; const selected = session.id, id = agent; const timer = setInterval(() => { api<{ messages?: Message[]; data?: Message[] }>(`/api/hermes/api/sessions/${encodeURIComponent(selected)}/messages?agent=${id}`).then(r => { if (agentRef.current === id && sessionRef.current?.id === selected) setMessages((r.messages || r.data || []).filter(m => ["user", "assistant"].includes(m.role))); }).catch(() => {}); }, 5000); return () => clearInterval(timer); }, [session, agent, sending]);
+  useEffect(() => { if (!session || session.source !== "discord" || sending) return; const selected = session.id, id = agent; const timer = setInterval(() => { void refreshSessionMessages(id, selected); }, 5000); return () => clearInterval(timer); }, [session, agent, sending, refreshSessionMessages]);
   function persistDrafts(next: Draft[]) { try { writeDrafts(localStorage, next); setDrafts(next); return true; } catch { notify("เก็บฉบับร่างไม่สำเร็จ พื้นที่ browser อาจเต็ม"); return false; } }
   function addDraft(d: Draft) { if (persistDrafts([d, ...drafts])) { notify("เก็บฉบับร่างในเครื่องแล้ว"); setTaskEditor(false); } }
   async function submitDraft(d: Draft) { setDraftBusy(d.id); try { await api(`/api/notion?kind=${d.kind === "task" ? "tasks" : "notes"}`, { method: "POST", body: JSON.stringify(d.kind === "task" ? { title: d.title, details: d.content, deadline: d.deadline || "", important: d.important, urgent: d.urgent, status: "Todo", calendarEnabled: d.calendarEnabled } : { title: d.title, content: d.content, tags: [] }) }); persistDrafts(drafts.filter(v => v.id !== d.id)); refreshAll(); notify("ส่งฉบับร่างเข้า Notion แล้ว"); } catch (e) { notify((e as Error).message); } finally { setDraftBusy(""); } }
-  async function loadSession(s: Session) { if (sending) return; setLoadingChat(true); setSidebarOpen(false); const id = agent; try { const r = await api<{ messages?: Message[]; data?: Message[] }>(`/api/hermes/api/sessions/${encodeURIComponent(s.id)}/messages?agent=${id}`); if (agentRef.current === id) { setSession(s); setMessages((r.messages || r.data || []).filter(m => ["user", "assistant"].includes(m.role) && (textContent(m.content) || Array.isArray(m.content)))); } } catch (e) { notify((e as Error).message); } finally { setLoadingChat(false); } }
+  async function loadSession(s: Session) { setSidebarOpen(false); await selectSession(agent, s); }
   async function send(text = input) {
-    if (sending || attaching || loadingChat || !ready || (!text.trim() && !images.length && !chatFiles.length)) return;
-    const id = agent, attached = [...images], attachedFiles = [...chatFiles], previousMessages = messages, controller = new AbortController(); abort.current = controller; run.current = ""; setSending(true); setTool("กำลังคิด");
-    let answer = "";
-    try {
-      let active = session;
-      if (!active) { const r = await api<{ session: Session }>(`/api/hermes/api/sessions?agent=${id}`, { method: "POST", body: JSON.stringify({ title: `${text.slice(0, 55) || "วิเคราะห์ภาพ"} · ${new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`, source: "axercise" }) }); active = r.session; setSession(active); }
-      const reference = attachedFiles.length ? `\n\n${CHAT_ATTACHMENT_START}${JSON.stringify({ files: attachedFiles.map(({ id, name }) => ({ id, name })) })}${CHAT_ATTACHMENT_END}` : "";
-      const messageText = (text.trim() || (attached.length ? "ช่วยวิเคราะห์ภาพนี้" : "ช่วยดูไฟล์ที่แนบนี้")) + reference;
-      const content = attached.length ? [{ type: "text", text: messageText }, ...attached.map(url => ({ type: "image_url", image_url: { url } }))] : messageText;
-      const history = [...previousMessages, { role: "user", content } as Message]; setMessages([...history, { role: "assistant", content: "" }]); setInput(""); setImages([]); setChatFiles([]);
-      const response = await fetch(`/api/hermes/api/sessions/${encodeURIComponent(active.id)}/chat/stream?agent=${id}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Axercise-Client": "workspace" }, body: JSON.stringify({ message: content, provider, model, ...(provider && model.trim() ? { require_model_lock: true } : {}), attachmentIds: attachedFiles.map(file => file.id) }), signal: controller.signal });
-      await consumeSSE(response, (event, value) => {
-        if (typeof value.run_id === "string") run.current = value.run_id;
-        if (event === "assistant.delta") { answer += String(value.delta || ""); setMessages([...history, { role: "assistant", content: answer }]); }
-        if (event === "assistant.completed" && typeof value.content === "string") {
-          const failure = detectChatFailure(value.content);
-          if (failure) throw new Error(failure);
-          answer = value.content; setMessages([...history, { role: "assistant", content: answer }]);
-        }
-        if (event === "tool.started") setTool(`กำลังใช้ ${value.tool_name || "เครื่องมือ"}`);
-        if (event === "tool.completed") { setTool("กำลังเรียบเรียงคำตอบ"); if (/axercise|notion|calendar|tasks|notes/i.test(String(value.tool_name || ""))) refreshAll(); }
-        if (event === "run.failed" || event === "error") throw new Error(extractStreamError(value));
-      });
-      void refreshSessions(id); refreshAll();
-    } catch (e) { if ((e as Error).name !== "AbortError") { if (!answer) setMessages(previousMessages); notify((e as Error).message); setInput(prev => prev || text); if (attached.length) setImages(attached); if (attachedFiles.length) setChatFiles(attachedFiles); } }
-    finally { setSending(false); setTool(""); abort.current = null; run.current = ""; }
+    if (attaching || loadingChat || !ready || !model.trim() || (!text.trim() && !images.length && !chatFiles.length)) return;
+    const attached = [...images], attachedFiles = [...chatFiles];
+    setInput(""); setImages([]); setChatFiles([]);
+    const result = await submitPrompt(agent, { text, images: attached, files: attachedFiles, provider, model });
+    if (result.status === "full") {
+      setInput(prev => prev || text);
+      if (attached.length) setImages(attached);
+      if (attachedFiles.length) setChatFiles(attachedFiles);
+      notify("คิวรอส่งเต็มแล้ว (สูงสุด 25 รายการ)");
+    }
   }
   async function toggleOpenRouterFreeOnly() {
     if (togglingFreeOnly || sending) return;
@@ -192,9 +197,9 @@ export function Workspace() {
     } catch (e) { notify((e as Error).message); }
     finally { setTogglingFreeOnly(false); }
   }
-  async function stop() { try { if (!run.current) throw new Error("กำลังเริ่มงาน กรุณารอให้ Hermes รับคำสั่งก่อน"); await api(`/api/hermes/v1/runs/${encodeURIComponent(run.current)}/stop?agent=${agent}`, { method: "POST", body: "{}" }); abort.current?.abort(); notify("ส่งคำขอหยุดให้ Hermes แล้ว"); } catch (e) { notify((e as Error).message); } }
+  async function stop() { const res = await stopRun(agent); notify(res.message); }
   async function attach(files: FileList | File[]) {
-    if (attaching || sending) return; setAttaching(true); const added: string[] = [], fileIds = new Set(chatFiles.map(f => f.id));
+    if (attaching) return; setAttaching(true); const added: string[] = [], fileIds = new Set(chatFiles.map(f => f.id));
     try { for (const file of Array.from(files)) {
       if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
         if (images.length + added.length >= 2) { notify("แชทแนบภาพได้ไม่เกิน 2 ภาพต่อข้อความ ใช้คลังบันทึกเพื่อเก็บหลายไฟล์พร้อมกัน"); continue; }
@@ -226,10 +231,10 @@ export function Workspace() {
     <a className="skip-link" href="#main-content">ข้ามไปยังเนื้อหาหลัก</a>
     {sidebarOpen && <button className="mobile-scrim" aria-label="ปิดเมนู" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "mobile-open" : ""}`}><div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span><span>axercise<span className="brand-period">.</span></span><button className="icon-button mobile-only" aria-label="ปิดเมนู" onClick={() => setSidebarOpen(false)}><PanelLeftClose size={17} aria-hidden="true" /></button></div><div className="workspace-caption">YOUR PERSONAL WORKSPACE</div>
-      <button className="new-chat" disabled={sending || attaching} onClick={() => { setSession(undefined); setMessages([]); setInput(""); setImages([]); setChatFiles([]); setSidebarOpen(false); composer.current?.focus(); }}><Plus size={17} aria-hidden="true" /><span>เริ่มบทสนทนาใหม่</span><kbd aria-hidden="true">↵</kbd></button>
-      <div className="sidebar-section-title">YOUR AGENTS<span>03</span></div><nav className="agent-list" aria-label="เลือก Agent">{AGENTS.map(a => { const Icon = ICONS[a.id], online = !!status?.agents.find(v => v.id === a.id)?.ready; return <ContextMenu.Root key={a.id}><ContextMenu.Trigger asChild><button disabled={sending || attaching} aria-pressed={agent === a.id} title="คลิกซ้ายเพื่อคุย · คลิกขวาเพื่อแก้ไข SOUL.md และ MEMORY.md" className={`agent-button ${agent === a.id ? "selected" : ""}`} onClick={() => { setAgent(a.id); setSidebarOpen(false); }}><span className={`agent-avatar ${a.id}`} aria-hidden="true"><Icon size={17} strokeWidth={1.6} /></span><span><strong>{a.name}</strong><small>{a.role}</small><span className="sr-only"> · {online ? "พร้อมทำงาน" : "รอเชื่อมต่อ"}</span></span><span className={`status-dot ${online ? "online" : ""}`} aria-hidden="true" /></button></ContextMenu.Trigger><ContextMenu.Portal><ContextMenu.Content className="agent-context-menu" data-agent={a.id}><div className="agent-context-header"><span className={`agent-context-avatar ${a.id}`} aria-hidden="true"><Icon size={15} strokeWidth={1.7} /></span><div className="agent-context-title"><strong>{a.name}</strong><small>axercise-{a.id}</small></div></div><ContextMenu.Separator className="agent-context-separator" /><ContextMenu.Group>{AGENT_PROFILE_FILES.map(file => { const FileIcon = PROFILE_FILE_ICONS[file.kind]; return <ContextMenu.Item key={file.kind} className="agent-context-item" onSelect={() => { setSidebarOpen(false); setSoulModal({ agent: a.id, kind: file.kind }); }}><span className="agent-context-item-icon" aria-hidden="true"><FileIcon size={14} /></span><span className="agent-context-item-copy"><strong>{file.filename}</strong><small>{file.subtitle}</small></span></ContextMenu.Item>; })}</ContextMenu.Group></ContextMenu.Content></ContextMenu.Portal></ContextMenu.Root>; })}</nav>
-      <div className="sidebar-section-title session-heading">CONVERSATIONS<button className="icon-button" aria-label="โหลดบทสนทนาใหม่" onClick={() => refreshSessions(agent)}><MessageSquare size={13} aria-hidden="true" /></button></div><div className="session-search"><Search size={13} aria-hidden="true" /><input aria-label="ค้นหาบทสนทนา" placeholder="ค้นหาบทสนทนา" value={search} onChange={e => setSearch(e.target.value)} /></div><button className={`source-toggle ${allSources ? "active" : ""}`} role="switch" aria-checked={allSources} onClick={() => setAllSources(v => !v)}><span className="tiny-toggle" aria-hidden="true" />รวม Session จาก Discord</button><div className="session-list">{visibleSessions.length ? visibleSessions.map(s => <button aria-current={session?.id === s.id ? "true" : undefined} className={`session-button ${session?.id === s.id ? "selected" : ""}`} key={s.id} disabled={sending || loadingChat} onClick={() => loadSession(s)}><MessageSquare size={13} aria-hidden="true" /><span>{s.title || "บทสนทนาใหม่"}</span>{s.source === "discord" && <small>DC</small>}</button>) : <div className="session-empty">พื้นที่สำหรับบทสนทนา<br />และความคิดครั้งต่อไปของคุณ</div>}</div>
-      <div className="sidebar-bottom"><AppMenu current="workspace" disabled={sending || attaching} drafts={drafts.length} onPanel={panel => { setSidebarOpen(false); if (panel === "brain") setBrainOpen(true); if (panel === "settings") setSettingsOpen(true); if (panel === "tasks") setTasksOpen(true); if (panel === "calendar") { setRightTab("calendar"); requestAnimationFrame(() => { calendarPanel.current?.focus({ preventScroll: true }); calendarPanel.current?.scrollIntoView({ block: "nearest", behavior: "instant" }); }); } }} /><div className="local-status"><span className="status-dot online" aria-hidden="true" /><span>LOCAL WORKSPACE</span><span>v0.1</span></div></div>
+      <button className="new-chat" disabled={sending || attaching} onClick={() => { if (startNewChat(agent)) { setInput(""); setImages([]); setChatFiles([]); setSidebarOpen(false); composer.current?.focus(); } }}><Plus size={17} aria-hidden="true" /><span>เริ่มบทสนทนาใหม่</span><kbd aria-hidden="true">↵</kbd></button>
+      <div className="sidebar-section-title">YOUR AGENTS<span>03</span></div><nav className="agent-list" aria-label="เลือก Agent">{AGENTS.map(a => { const Icon = ICONS[a.id], online = !!status?.agents.find(v => v.id === a.id)?.ready, working = runs[a.id].sending, queuedCount = runs[a.id].queue.length; return <ContextMenu.Root key={a.id}><ContextMenu.Trigger asChild><button disabled={attaching} aria-pressed={agent === a.id} title="คลิกซ้ายเพื่อคุย · คลิกขวาเพื่อแก้ไข SOUL.md และ MEMORY.md" className={`agent-button ${agent === a.id ? "selected" : ""}`} onClick={() => { setAgent(a.id); setSidebarOpen(false); }}><span className={`agent-avatar ${a.id}`} aria-hidden="true"><Icon size={17} strokeWidth={1.6} /></span><span><strong>{a.name}</strong><small>{working ? (queuedCount ? `กำลังทำงาน · +${queuedCount} คิว` : "กำลังทำงาน…") : a.role}</small><span className="sr-only"> · {online ? "พร้อมทำงาน" : "รอเชื่อมต่อ"}</span></span>{working ? <Loader2 size={13} className="spin agent-working-spin" aria-hidden="true" /> : <span className={`status-dot ${online ? "online" : ""}`} aria-hidden="true" />}</button></ContextMenu.Trigger><ContextMenu.Portal><ContextMenu.Content className="agent-context-menu" data-agent={a.id}><div className="agent-context-header"><span className={`agent-context-avatar ${a.id}`} aria-hidden="true"><Icon size={15} strokeWidth={1.7} /></span><div className="agent-context-title"><strong>{a.name}</strong><small>axercise-{a.id}</small></div></div><ContextMenu.Separator className="agent-context-separator" /><ContextMenu.Group>{AGENT_PROFILE_FILES.map(file => { const FileIcon = PROFILE_FILE_ICONS[file.kind]; return <ContextMenu.Item key={file.kind} className="agent-context-item" onSelect={() => { setSidebarOpen(false); setSoulModal({ agent: a.id, kind: file.kind }); }}><span className="agent-context-item-icon" aria-hidden="true"><FileIcon size={14} /></span><span className="agent-context-item-copy"><strong>{file.filename}</strong><small>{file.subtitle}</small></span></ContextMenu.Item>; })}</ContextMenu.Group></ContextMenu.Content></ContextMenu.Portal></ContextMenu.Root>; })}</nav>
+      <div className="sidebar-section-title session-heading">CONVERSATIONS<button className="icon-button" aria-label="โหลดบทสนทนาใหม่" onClick={() => refreshSessions(agent)}><MessageSquare size={13} aria-hidden="true" /></button></div><div className="session-search"><Search size={13} aria-hidden="true" /><input aria-label="ค้นหาบทสนทนา" placeholder="ค้นหาบทสนทนา" value={search} onChange={e => setSearch(e.target.value)} /></div><button className={`source-toggle ${allSources ? "active" : ""}`} role="switch" aria-checked={allSources} onClick={() => setAllSources(v => !v)}><span className="tiny-toggle" aria-hidden="true" />รวม Session จาก Discord</button><div className="session-list">{visibleSessions.length ? visibleSessions.map(s => <button aria-current={session?.id === s.id ? "true" : undefined} className={`session-button ${session?.id === s.id ? "selected" : ""}`} key={s.id} disabled={loadingChat} onClick={() => loadSession(s)}><MessageSquare size={13} aria-hidden="true" /><span>{s.title || "บทสนทนาใหม่"}</span>{s.source === "discord" && <small>DC</small>}</button>) : <div className="session-empty">พื้นที่สำหรับบทสนทนา<br />และความคิดครั้งต่อไปของคุณ</div>}</div>
+      <div className="sidebar-bottom"><AppMenu current="workspace" disabled={attaching} drafts={drafts.length} onPanel={panel => { setSidebarOpen(false); if (panel === "brain") setBrainOpen(true); if (panel === "settings") setSettingsOpen(true); if (panel === "tasks") setTasksOpen(true); if (panel === "calendar") { setRightTab("calendar"); requestAnimationFrame(() => { calendarPanel.current?.focus({ preventScroll: true }); calendarPanel.current?.scrollIntoView({ block: "nearest", behavior: "instant" }); }); } }} /><div className="local-status"><span className="status-dot online" aria-hidden="true" /><span>LOCAL WORKSPACE</span><span>v0.1</span></div></div>
     </aside>
     <main
       id="main-content"
@@ -245,7 +250,7 @@ export function Workspace() {
       onDragOver={e => {
         if (modalOpen || !hasDraggedFiles(e.dataTransfer)) return;
         e.preventDefault();
-        e.dataTransfer.dropEffect = sending || attaching ? "none" : "copy";
+        e.dataTransfer.dropEffect = attaching ? "none" : "copy";
         if (!chatDragging) setChatDragging(true);
       }}
       onDragLeave={e => {
@@ -262,8 +267,8 @@ export function Workspace() {
         e.preventDefault();
         chatDragDepth.current = 0;
         setChatDragging(false);
-        if (sending || attaching) {
-          notify("รอให้ส่งข้อความหรือแนบไฟล์รอบนี้เสร็จก่อน แล้ววางไฟล์อีกครั้ง");
+        if (attaching) {
+          notify("รอให้แนบไฟล์รอบนี้เสร็จก่อน แล้ววางไฟล์อีกครั้ง");
           return;
         }
         const { files, skippedDirectories } = extractDroppedFiles(e.dataTransfer);
@@ -274,19 +279,41 @@ export function Workspace() {
       }}
     ><header className="chat-header"><div className="header-left"><button className="icon-button mobile-only" aria-label="เปิดเมนู" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}><Menu size={19} aria-hidden="true" /></button><span className={`header-agent ${agent}`} aria-hidden="true"><AgentIcon size={17} /></span><span><strong>{current.name}</strong><small>{session ? session.title || "บทสนทนาใหม่" : current.role}</small></span>{session?.source === "discord" && <span className="badge">Discord Session</span>}</div><div className="header-actions"><button type="button" className="workspace-usage-btn" title="ดู Usage และโควต้าคงเหลือทุก Provider และทุก Model" aria-label="ดู AI Usage และโควต้าคงเหลือ" onClick={openUsageCenter}><Gauge size={14} aria-hidden="true" /><span>Usage</span></button><span className={`connection-pill ${ready ? "connected" : ""}`} role="status"><span className={`status-dot ${ready ? "online" : ""}`} aria-hidden="true" />{ready ? "พร้อมทำงาน" : aiConfigured ? "กำลังเชื่อมต่อ…" : "รอเชื่อมต่อ"}</span><button className="icon-button" title="การตั้งค่า" aria-label="การตั้งค่า" onClick={() => setSettingsOpen(true)}><MoreHorizontal size={20} aria-hidden="true" /></button></div></header>
       <div className="chat-scroll" ref={scroller}>{loadingChat ? <div className="empty-state" role="status"><Loader2 className="spin" aria-hidden="true" />กำลังเปิดบทสนทนา</div> : !messages.length ? <div className="welcome"><div className="welcome-date"><span className="line" aria-hidden="true" />{date ? dayLabel(date) : "YOUR WORKSPACE"}<span className="line" aria-hidden="true" /></div><div className="welcome-emblem" aria-hidden="true"><AgentIcon size={36} strokeWidth={1.15} /></div><div className="section-eyebrow">A LITTLE SPACE. A LOT OF POSSIBILITY.</div><h1>จัดระเบียบความคิด<br /><span>แล้วเริ่มสิ่งที่สำคัญ</span></h1><p>{current.description}<br />พื้นที่เงียบ ๆ สำหรับวันที่คุณอยากทำอะไรให้สำเร็จ</p><div className="suggestions">{(agent === "developer" ? ["ช่วยวางแผนโปรเจกต์ใหม่", "ช่วยตรวจและแก้ไขโค้ด", "อธิบายโค้ดให้เข้าใจง่าย"] : agent === "secretary" ? ["วันนี้มีตารางอะไรบ้าง", "ช่วยจัดลำดับงานของฉัน", "เก็บไอเดียใหม่เข้า Brain Dump"] : ["ช่วยวางแผนวันนี้ให้หน่อย", "มีงานอะไรที่ควรทำก่อน", "ช่วยต่อยอดไอเดียของฉัน"]).map((s, i) => <button key={s} onClick={() => { setInput(s); composer.current?.focus(); }}><span>{i === 0 ? <CalendarDays size={15} aria-hidden="true" /> : i === 1 ? <ListTodo size={15} aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}{s}</span><ArrowUpRight size={13} aria-hidden="true" /></button>)}</div>{!ready && <button className="connect-hint" onClick={() => setSettingsOpen(true)}>{aiConfigured ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <span className="status-dot" aria-hidden="true" />}{aiConfigured ? `กำลังเชื่อมต่อ ${current.name}…` : "เชื่อมต่อ AI เพื่อเริ่มบทสนทนา"}<ChevronRight size={13} aria-hidden="true" /></button>}</div> : <div className="messages">{messages.map((m, i) => <article key={m.id || i} className={`message ${m.role}`}><span className={`message-avatar ${m.role === "assistant" ? agent : "user"}`} aria-hidden="true">{m.role === "assistant" ? <AgentIcon size={16} /> : "U"}</span><div className="message-content"><div className="message-author">{m.role === "assistant" ? current.name : "คุณ"}{m.role === "assistant" && <span>AI</span>}</div>{!textContent(m.content) && m.role === "assistant" && sending ? <div className="thinking" role="status" aria-label="กำลังคิด"><i /><i /><i /></div> : <MessageBody content={m.content} />}</div></article>)}{sending && <div className="tool-progress" role="status" aria-live="polite"><Loader2 size={12} className="spin" aria-hidden="true" />{tool}</div>}</div>}</div>
-      <div className="composer-area"><div className="mobile-widget-tabs"><button aria-expanded={rightTab === "calendar"} aria-pressed={rightTab === "calendar"} onClick={() => setRightTab(rightTab === "calendar" ? null : "calendar")}><CalendarDays size={16} aria-hidden="true" />ปฏิทิน</button><button aria-expanded={rightTab === "tasks"} aria-pressed={rightTab === "tasks"} onClick={() => setRightTab(rightTab === "tasks" ? null : "tasks")}><ListTodo size={16} aria-hidden="true" />งานของฉัน<span>{visibleTasks.length}</span></button></div><div className="composer">{(chatFiles.length > 0 || attaching) && <div className="composer-file-attachments">{chatFiles.map(file => <div className="chat-file-pending" key={file.id}><FileText size={14} aria-hidden="true" /><span>{file.name}</span><button aria-label={`นำไฟล์ ${file.name} ออก`} disabled={sending || attaching} onClick={() => setChatFiles(old => old.filter(f => f.id !== file.id))}><X size={12} aria-hidden="true" /></button></div>)}{attaching && <span className="chat-file-pending" role="status"><Loader2 className="spin" size={13} aria-hidden="true" />กำลังแนบไฟล์…</span>}</div>}{images.length > 0 && <div className="image-attachments">{images.map((src, i) => <div key={i}><img src={src} alt={`ภาพแนบ ${i + 1}`} /><button aria-label={`นำภาพที่ ${i + 1} ออก`} onClick={() => setImages(old => old.filter((_, n) => n !== i))}><X size={12} aria-hidden="true" /></button></div>)}</div>}<textarea ref={composer} aria-label="ข้อความถึง Agent" value={input} disabled={sending || attaching} rows={2} maxLength={20000} placeholder={`คุยกับ ${current.name} หรือฝากอะไรให้ช่วยทำ…`} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return; if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return; e.preventDefault(); if (!e.repeat) void send(); }} onPaste={e => { const files = [...e.clipboardData.items].filter(i => i.kind === "file").map(i => i.getAsFile()).filter((f): f is File => !!f); if (files.length) { e.preventDefault(); void attach(files); } }} /><div className="composer-toolbar"><div className="composer-tools"><button className="icon-button" aria-label="แนบไฟล์หรือภาพ" title="แนบไฟล์หรือภาพ (หรือลากมาวางในแชทได้)" disabled={sending || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></button><input hidden type="file" multiple ref={fileInput} onChange={e => { if (e.target.files) void attach(e.target.files); e.target.value = ""; }} /><span className="toolbar-divider" aria-hidden="true" /><select aria-label="ผู้ให้บริการ AI" className="provider-select" disabled={sending || attaching} value={provider} onChange={e => { const nextProvider = e.target.value; setProvider(nextProvider); setModel(preferredModelForProvider(nextProvider, status?.settings.aiProviders, models, status?.settings.defaultProvider, status?.settings.defaultModel)); }}>{AI_PROVIDERS.map(option => { const saved = status?.settings.aiProviders?.find(row => row.id === option.id); return <option key={option.id} value={option.id} disabled={!!status?.settings.aiProviders && !(saved?.keyConfigured || (option.kind === "custom" && saved?.configured) || saved?.accounts.some(account => account.agent === agent && account.configured))}>{option.label}{saved && !saved.configured ? " · ยังไม่เชื่อม" : ""}</option>; })}</select><div className="model-input"><input list="model-options" aria-label="โมเดล AI" title="เลือกหรือพิมพ์ชื่อโมเดล" placeholder="เลือกโมเดล" disabled={sending || attaching} value={model} onChange={e => setModel(e.target.value)} /><datalist id="model-options">{models.filter(m => m.provider === provider && (provider !== "openrouter" || !openrouterFreeOnly || isOpenRouterFreeModel(m.id))).map(m => <option value={m.id} key={`${m.provider}:${m.id}`}>{m.label}</option>)}{provider === "openrouter" && !models.some(m => m.provider === "openrouter" && m.id === "openrouter/free") && <option value="openrouter/free">Free models router</option>}</datalist></div>{provider === "openrouter" && <button type="button" className={`free-only-toggle ${openrouterFreeOnly ? "active" : ""}`} aria-pressed={openrouterFreeOnly} title="ดึงและใช้เฉพาะโมเดล OpenRouter ที่เป็น :free" disabled={sending || attaching || togglingFreeOnly} onClick={() => void toggleOpenRouterFreeOnly()}>:free เท่านั้น</button>}</div>{sending ? <button className="send-button stop" aria-label="หยุดการตอบ" onClick={stop}><Square size={13} fill="currentColor" aria-hidden="true" /></button> : <button className="send-button" aria-label="ส่งข้อความ" disabled={attaching || !ready || !model.trim() || (!input.trim() && !images.length && !chatFiles.length)} onClick={() => send()}><ArrowUp size={19} aria-hidden="true" /></button>}</div></div><div className="composer-footnote"><span><span className="lock-dot" aria-hidden="true" />พื้นที่ของคุณ · ความจำแยกตาม Agent</span><span>Enter ส่ง <span className="footnote-separator">·</span> Shift Enter ขึ้นบรรทัดใหม่</span></div></div>
+      <div className="composer-area"><div className="mobile-widget-tabs"><button aria-expanded={rightTab === "calendar"} aria-pressed={rightTab === "calendar"} onClick={() => setRightTab(rightTab === "calendar" ? null : "calendar")}><CalendarDays size={16} aria-hidden="true" />ปฏิทิน</button><button aria-expanded={rightTab === "tasks"} aria-pressed={rightTab === "tasks"} onClick={() => setRightTab(rightTab === "tasks" ? null : "tasks")}><ListTodo size={16} aria-hidden="true" />งานของฉัน<span>{visibleTasks.length}</span></button></div>
+        {queue.length > 0 && (
+          <div className={`prompt-queue-bar ${queuePaused ? "is-paused" : ""}`} role="region" aria-label="คิวคำสั่งรอส่ง">
+            <div className="prompt-queue-head">
+              <span><ListOrdered size={13} aria-hidden="true" />{queuePaused ? `คิวพักไว้ (${queue.length} รายการ)` : `รอคิวส่งอัตโนมัติ (${queue.length} รายการ)`}</span>
+              <div className="prompt-queue-head-actions">
+                {queuePaused && !sending && <button type="button" className="queue-resume-btn" onClick={() => resumeQueue(agent)}><Play size={11} aria-hidden="true" />ส่งคิวต่อ</button>}
+                <button type="button" className="queue-clear-btn" onClick={() => clearQueue(agent)}>ล้างคิว</button>
+              </div>
+            </div>
+            <ol className="prompt-queue-list">
+              {queue.map((qItem, idx) => (
+                <li key={qItem.id}>
+                  <span className="queue-index">#{idx + 1}</span>
+                  <span className="queue-text">{qItem.text.trim() || (qItem.images.length ? `[ภาพ ${qItem.images.length}]` : `[ไฟล์ ${qItem.files.length}]`)}</span>
+                  {(qItem.images.length > 0 || qItem.files.length > 0) && <span className="queue-attach"><Paperclip size={11} aria-hidden="true" />{qItem.images.length + qItem.files.length}</span>}
+                  <button type="button" aria-label={`นำคิวที่ ${idx + 1} ออก`} onClick={() => removeQueued(agent, qItem.id)}><X size={12} aria-hidden="true" /></button>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        <div className="composer">{(chatFiles.length > 0 || attaching) && <div className="composer-file-attachments">{chatFiles.map(file => <div className="chat-file-pending" key={file.id}><FileText size={14} aria-hidden="true" /><span>{file.name}</span><button aria-label={`นำไฟล์ ${file.name} ออก`} disabled={attaching} onClick={() => setChatFiles(old => old.filter(f => f.id !== file.id))}><X size={12} aria-hidden="true" /></button></div>)}{attaching && <span className="chat-file-pending" role="status"><Loader2 className="spin" size={13} aria-hidden="true" />กำลังแนบไฟล์…</span>}</div>}{images.length > 0 && <div className="image-attachments">{images.map((src, i) => <div key={i}><img src={src} alt={`ภาพแนบ ${i + 1}`} /><button aria-label={`นำภาพที่ ${i + 1} ออก`} onClick={() => setImages(old => old.filter((_, n) => n !== i))}><X size={12} aria-hidden="true" /></button></div>)}</div>}<textarea ref={composer} aria-label="ข้อความถึง Agent" value={input} disabled={attaching} rows={2} maxLength={20000} placeholder={sending ? "พิมพ์คำสั่งถัดไปเพื่อรอคิวได้เลย (Enter เพิ่มเข้าคิว)…" : `คุยกับ ${current.name} หรือฝากอะไรให้ช่วยทำ…`} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return; if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return; e.preventDefault(); if (!e.repeat) void send(); }} onPaste={e => { const files = [...e.clipboardData.items].filter(i => i.kind === "file").map(i => i.getAsFile()).filter((f): f is File => !!f); if (files.length) { e.preventDefault(); void attach(files); } }} /><div className="composer-toolbar"><div className="composer-tools"><button className="icon-button" aria-label="แนบไฟล์หรือภาพ" title="แนบไฟล์หรือภาพ (หรือลากมาวางในแชทได้)" disabled={attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></button><input hidden type="file" multiple ref={fileInput} onChange={e => { if (e.target.files) void attach(e.target.files); e.target.value = ""; }} /><span className="toolbar-divider" aria-hidden="true" /><select aria-label="ผู้ให้บริการ AI" className="provider-select" disabled={attaching} value={provider} onChange={e => { const nextProvider = e.target.value; setProvider(nextProvider); setModel(preferredModelForProvider(nextProvider, status?.settings.aiProviders, models, status?.settings.defaultProvider, status?.settings.defaultModel)); }}>{AI_PROVIDERS.map(option => { const saved = status?.settings.aiProviders?.find(row => row.id === option.id); return <option key={option.id} value={option.id} disabled={!!status?.settings.aiProviders && !(saved?.keyConfigured || (option.kind === "custom" && saved?.configured) || saved?.accounts.some(account => account.agent === agent && account.configured))}>{option.label}{saved && !saved.configured ? " · ยังไม่เชื่อม" : ""}</option>; })}</select><div className="model-input"><input list="model-options" aria-label="โมเดล AI" title="เลือกหรือพิมพ์ชื่อโมเดล" placeholder="เลือกโมเดล" disabled={attaching} value={model} onChange={e => setModel(e.target.value)} /><datalist id="model-options">{models.filter(m => m.provider === provider && (provider !== "openrouter" || !openrouterFreeOnly || isOpenRouterFreeModel(m.id))).map(m => <option value={m.id} key={`${m.provider}:${m.id}`}>{m.label}</option>)}{provider === "openrouter" && !models.some(m => m.provider === "openrouter" && m.id === "openrouter/free") && <option value="openrouter/free">Free models router</option>}</datalist></div>{provider === "openrouter" && <button type="button" className={`free-only-toggle ${openrouterFreeOnly ? "active" : ""}`} aria-pressed={openrouterFreeOnly} title="ดึงและใช้เฉพาะโมเดล OpenRouter ที่เป็น :free" disabled={attaching || togglingFreeOnly} onClick={() => void toggleOpenRouterFreeOnly()}>:free เท่านั้น</button>}</div><div className="composer-send-group">{sending && <button className="send-button stop" title="หยุดคำสั่งปัจจุบัน" aria-label="หยุดการตอบ" onClick={stop}><Square size={13} fill="currentColor" aria-hidden="true" /></button>}{(!sending || !!input.trim() || images.length > 0 || chatFiles.length > 0) && <button className={`send-button ${sending ? "queue" : ""}`} title={sending ? "เพิ่มคำสั่งเข้าคิวรอส่ง" : "ส่งข้อความ"} aria-label={sending ? "เพิ่มเข้าคิวรอส่ง" : "ส่งข้อความ"} disabled={attaching || !ready || !model.trim() || (!input.trim() && !images.length && !chatFiles.length)} onClick={() => send()}><ArrowUp size={19} aria-hidden="true" /></button>}</div></div></div><div className="composer-footnote"><span><span className="lock-dot" aria-hidden="true" />{sending ? "สลับไปหน้าอื่นได้ · Agent จะทำงานเบื้องหลังต่อ" : "พื้นที่ของคุณ · ความจำแยกตาม Agent"}</span><span>{sending ? "Enter เพิ่มเข้าคิว" : "Enter ส่ง"} <span className="footnote-separator">·</span> Shift Enter ขึ้นบรรทัดใหม่</span></div></div>
       {chatDragging && (
-        <div className={`chat-drop-overlay ${sending || attaching ? "is-busy" : ""}`} aria-hidden="true">
+        <div className={`chat-drop-overlay ${attaching ? "is-busy" : ""}`} aria-hidden="true">
           <div className="chat-drop-card">
             <span className="chat-drop-icon"><Upload size={28} strokeWidth={1.6} /></span>
             <strong>
-              {sending || attaching
-                ? "กำลังส่งข้อความหรือแนบไฟล์อยู่"
+              {attaching
+                ? "กำลังแนบไฟล์อยู่"
                 : `วางไฟล์เพื่อแนบเข้าแชทกับ ${current.name}`}
             </strong>
             <p>
-              {sending || attaching
-                ? "รอให้รอบนี้เสร็จก่อน แล้วลากไฟล์มาวางอีกครั้ง"
+              {attaching
+                ? "รอให้แนบไฟล์รอบนี้เสร็จก่อน แล้วลากไฟล์มาวางอีกครั้ง"
                 : "รูปภาพสูงสุด 2 ภาพ (ไม่เกิน 4 MB) · ไฟล์อื่นสูงสุด 12 ไฟล์ (ไม่เกิน 50 MB)"}
             </p>
           </div>
