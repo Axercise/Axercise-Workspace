@@ -9,7 +9,12 @@ export type AIProviderConnection = {
   updatedAt?: number;
 };
 export type AISettings = { providers: AIProviderConnection[]; defaultProvider: string; defaultModel: string };
-export type AIModelCatalog = { models: ModelOption[]; errors: { provider: string; message: string }[] };
+export type AIModelCatalog = {
+  models: ModelOption[];
+  errors: { provider: string; message: string }[];
+  excludedCount?: number;
+  verifiedAt?: number;
+};
 
 function redactSecrets(text: string) {
   return text
@@ -91,7 +96,9 @@ export function preferredModelForProvider(
 ): string {
   const connection = providers?.find(row => row.id === providerId);
   const openrouterFreeOnly = providerId === "openrouter" && !!connection?.freeOnly;
-  const allowed = (id: string) => !openrouterFreeOnly || isOpenRouterFreeModel(id);
+  const providerModels = models.filter(item => item.provider === providerId);
+  const verifiedOnly = providerModels.length > 0 && providerModels.every(item => item.verified === true);
+  const allowed = (id: string) => (!openrouterFreeOnly || isOpenRouterFreeModel(id)) && (!verifiedOnly || providerModels.some(item => item.id === id));
 
   if (providerId === defaultProvider && defaultModel?.trim() && allowed(defaultModel)) return defaultModel.trim();
   const saved = connection?.model?.trim();

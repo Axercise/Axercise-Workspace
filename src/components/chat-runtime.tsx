@@ -340,6 +340,12 @@ export function ChatRuntimeProvider({ children }: { children: ReactNode }) {
       const hasMore = !runsRef.current[agent].queuePaused && runsRef.current[agent].queue.length > 0;
       shouldContinueQueue = hasMore;
 
+      if (item.provider && item.model.trim()) {
+        void api("/api/ai/models/verify", {
+          method: "POST",
+          body: JSON.stringify({ action: "report", provider: item.provider, model: item.model.trim(), agent, outcome: "usable" }),
+        }).catch(() => {});
+      }
       updateRun(agent, prev => ({
         ...prev,
         sending: false,
@@ -359,6 +365,13 @@ export function ChatRuntimeProvider({ children }: { children: ReactNode }) {
       }));
     } catch (e) {
       const aborted = (e as Error).name === "AbortError";
+      const errMsg = (e as Error).message || "ส่งข้อความไม่สำเร็จ";
+      if (!aborted && item.provider && item.model.trim()) {
+        void api("/api/ai/models/verify", {
+          method: "POST",
+          body: JSON.stringify({ action: "report", provider: item.provider, model: item.model.trim(), agent, errorMessage: errMsg }),
+        }).catch(() => {});
+      }
       updateRun(agent, prev => ({
         ...prev,
         sending: false,
@@ -368,7 +381,7 @@ export function ChatRuntimeProvider({ children }: { children: ReactNode }) {
         queuePaused: prev.queue.length > 0 ? true : prev.queuePaused,
         ...(aborted
           ? {}
-          : { lastError: { id: crypto.randomUUID(), message: (e as Error).message || "ส่งข้อความไม่สำเร็จ" } }),
+          : { lastError: { id: crypto.randomUUID(), message: errMsg }, dirtyTick: prev.dirtyTick + 1 }),
       }));
     } finally {
       abortRef.current[agent] = null;

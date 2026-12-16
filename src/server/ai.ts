@@ -13,6 +13,7 @@ import { normalizeModels } from "../lib/models";
 import { isOpenRouterFreeModel, type AISettings, type AIModelCatalog, type AIProviderId } from "../lib/ai";
 import type { AgentId, ModelOption } from "../lib/types";
 import { currentCodexCredential } from "../../bin/codex-health.mjs";
+import { classifyProbeResponse, clearProviderVerification, recordModelVerification, verifyProviderModels } from "./ai-verify";
 
 export const aiProviderId = z.enum(AI_PROVIDER_IDS);
 export const aiModelId = z.string().trim().min(1).max(200).refine(value => !/[\x00-\x1f\x7f]/.test(value), "ชื่อโมเดลไม่ถูกต้อง");
@@ -68,6 +69,7 @@ export function saveAIConnection(input: unknown) {
     }
   });
   catalogs.clear();
+  clearProviderVerification(value.provider);
   return aiSettings();
 }
 
@@ -98,7 +100,7 @@ function textModel(id: string, provider: string, row: Record<string, any>) {
   if (Array.isArray(row.architecture?.output_modalities) && !row.architecture.output_modalities.includes("text")) return false;
   if (provider === "gemini") {
     if (Array.isArray(row.supportedGenerationMethods) && !row.supportedGenerationMethods.includes("generateContent")) return false;
-    if (/(?:^|[-/])(?:image|nano-banana|lyria|genie|antigravity|deep-research|robotics|computer-use)(?:[-/0-9.]|$)/i.test(id)) return false;
+    if (/(?:^|[-/])(?:image|nano-banana|lyria|genie|antigravity|deep-research|robotics|computer-use|omni)(?:[-/0-9.]|$)/i.test(id)) return false;
   }
   return provider !== "openai-api" || /^(gpt-|chatgpt-|o\d|codex-)/.test(id);
 }
@@ -112,7 +114,7 @@ async function nativeModels(provider: string, agent: AgentId) {
       if (credential) {
         const result = await readCatalog("https://chatgpt.com/backend-api/codex/models?client_version=1.0.0", { Authorization: `Bearer ${credential.token}`, "ChatGPT-Account-Id": credential.account, "Accept-Encoding": "identity" });
         if (Array.isArray(result.models)) {
-          const models = result.models.filter((row: any) => row && typeof (row.slug || row.id) === "string" && row.visibility !== "hidden")
+          const models = result.models.filter((row: any) => row && typeof (row.slug || row.id) === "string" && row.visibility !== "hidden" && row.supported_in_api !== false && !row.upgrade)
             .map((row: any) => ({ id: row.slug || row.id, provider, label: String(row.display_name || row.slug || row.id), vision: Array.isArray(row.input_modalities) ? row.input_modalities.includes("image") : undefined }));
           if (models.length) return models;
         }
@@ -209,6 +211,42 @@ export async function allAIModels(agent: AgentId): Promise<AIModelCatalog> {
   return result;
 }
 
+export async function usableProviderModels(
+  provider: AIProviderId,
+  agent: AgentId = "hermes",
+  refresh = false,
+  options: { freeOnly?: boolean } = {},
+): Promise<AIModelCatalog> {
+  const discovered = await providerModels(provider, agent, refresh, options);
+  const verified = await verifyProviderModels(provider, discovered, { agent, force: refresh, freeOnly: options.freeOnly });
+  return {
+    models: verified.models,
+    errors: [],
+    excludedCount: verified.excludedCount,
+    verifiedAt: verified.verifiedAt,
+  };
+}
+
+export async function usableAllAIModels(agent: AgentId = "hermes", refresh = false): Promise<AIModelCatalog> {
+  const c = config();
+  const result: AIModelCatalog = { models: [], errors: [], excludedCount: 0, verifiedAt: 0 };
+  const connected = AI_PROVIDERS.filter(provider => providerConfigured(c, provider.id, path.join(DATA, "hermes", agent)));
+  for (let index = 0; index < connected.length; index += 2) {
+    await Promise.all(connected.slice(index, index + 2).map(async provider => {
+      try {
+        const providerId = aiProviderId.parse(provider.id);
+        const verified = await usableProviderModels(providerId, agent, refresh);
+        result.models.push(...verified.models);
+        result.excludedCount = (result.excludedCount || 0) + (verified.excludedCount || 0);
+        if (verified.verifiedAt && verified.verifiedAt > (result.verifiedAt || 0)) result.verifiedAt = verified.verifiedAt;
+      } catch (error) {
+        result.errors.push({ provider: provider.id, message: (error as Error).message });
+      }
+    }));
+  }
+  return result;
+}
+
 const modelTestRequest = z.object({
   provider: aiProviderId,
   model: aiModelId,
@@ -266,6 +304,7 @@ export async function testAIModel(input: unknown) {
       child.stdin?.end(JSON.stringify({ requestId: `probe_${randomUUID()}`, provider: value.provider, model: value.model, prompt: "Reply OK" }));
     });
     const latencyMs = Date.now() - started;
+    recordModelVerification(value.provider, value.model, { status: "usable", latencyMs, code: 200 }, value.agent);
     return { ok: true, provider: value.provider, model: value.model, latencyMs, message: `โมเดล ${value.model} ตอบกลับได้ปกติ (${latencyMs} ms)` };
   }
   let url = `${baseUrl}/chat/completions`;
@@ -285,8 +324,13 @@ export async function testAIModel(input: unknown) {
     const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), redirect: "error", cache: "no-store", signal: AbortSignal.timeout(35000) });
     const raw = (await response.text()).slice(0, 4096);
     const safe = key ? raw.split(key).join("[redacted]") : raw;
-    if (!response.ok) modelTestFailure(response.status, safe, value.provider);
+    if (!response.ok) {
+      const classified = classifyProbeResponse(response.status, safe);
+      recordModelVerification(value.provider, value.model, classified, value.agent);
+      modelTestFailure(response.status, safe, value.provider);
+    }
     const latencyMs = Date.now() - started;
+    recordModelVerification(value.provider, value.model, { status: "usable", latencyMs, code: response.status }, value.agent);
     return { ok: true, provider: value.provider, model: value.model, latencyMs, message: `โมเดล ${value.model} ตอบกลับได้ปกติ (${latencyMs} ms)` };
   } catch (error) {
     if (error instanceof AppError) throw error;

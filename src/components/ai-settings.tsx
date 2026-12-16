@@ -7,6 +7,7 @@ import { AI_PROVIDERS, isOpenRouterFreeModel, preferredModelForProvider, type AI
 import { QWEN_ENDPOINTS } from "../../bin/ai-providers.mjs";
 import type { ModelOption } from "@/lib/types";
 import { Button } from "./ui/button";
+import { ModelPicker } from "./model-picker";
 import "./ai-settings.css";
 
 export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
@@ -16,7 +17,7 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
   const [models, setModels] = useState<ModelOption[]>([]);
-  const [query, setQuery] = useState("");
+  const [excludedCount, setExcludedCount] = useState(0);
   const [manual, setManual] = useState(false);
   const [busy, setBusy] = useState("");
   const [loadingModels, setLoadingModels] = useState(false);
@@ -44,7 +45,7 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
     if (!data) return;
     const saved = data.providers.find(item => item.id === provider);
     setKey(""); setBaseUrl(saved?.baseUrl || ""); setModel(saved?.model || "");
-    setModels([]); setQuery(""); setManual(false); setError(""); setMessage(""); setCatalogError("");
+    setModels([]); setExcludedCount(0); setManual(false); setError(""); setMessage(""); setCatalogError("");
     request.current++;
     // Provider changes intentionally reset only the fields in this card.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -54,13 +55,15 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
     setLoadingModels(true); setCatalogError("");
     try {
       const freeParam = selected === "openrouter" && freeOnlyOverride !== undefined ? `&freeOnly=${freeOnlyOverride ? "1" : "0"}` : "";
-      const result = await api<AIModelCatalog>(`/api/ai/models?provider=${encodeURIComponent(selected)}&refresh=${force ? "1" : "0"}${freeParam}`);
+      const result = await api<AIModelCatalog>(`/api/ai/models?provider=${encodeURIComponent(selected)}&usable=1&refresh=${force ? "1" : "0"}${freeParam}`);
       if (sequence !== request.current) return;
       setModels(result.models);
+      setExcludedCount(result.excludedCount || 0);
       const effectiveFreeOnly = selected === "openrouter" && (freeOnlyOverride ?? !!data?.providers.find(item => item.id === "openrouter")?.freeOnly);
       setModel(current => {
-        if (current && (!effectiveFreeOnly || isOpenRouterFreeModel(current))) return current;
-        return preferredModelForProvider(selected, undefined, result.models) || result.models[0]?.id || "";
+        if (current && result.models.some(item => item.id === current) && (!effectiveFreeOnly || isOpenRouterFreeModel(current))) return current;
+        if (result.models.length > 0) return preferredModelForProvider(selected, undefined, result.models) || result.models[0].id;
+        return current && (!effectiveFreeOnly || isOpenRouterFreeModel(current)) ? current : "";
       });
     } catch (cause) { if (sequence === request.current) setCatalogError((cause as Error).message); }
     finally { if (sequence === request.current) setLoadingModels(false); }
@@ -117,8 +120,6 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
       } catch (cause) { child.close(); throw cause; }
     });
   }
-  const filtered = models.filter(item => `${item.id} ${item.label}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-
   if (!data) return <div className="empty-state"><Loader2 className="spin" />{error || "กำลังโหลดผู้ให้บริการ AI"}</div>;
   return <section className="ai-settings-panel" aria-label="ผู้ให้บริการ AI และโมเดล">
     <div className="section-eyebrow">YOUR INTELLIGENCE</div><h3>ผู้ให้บริการและโมเดล AI</h3>
@@ -150,20 +151,32 @@ export function AISettingsPanel({ onSaved }: { onSaved: () => void }) {
         <Button variant="secondary" size="sm" disabled={!!busy} onClick={() => void action("native", async () => { await api("/api/setup", { method: "POST", body: JSON.stringify({ action: "login", provider: definition.nativeAuth }) }); setMessage("เปิดหน้าต่างเข้าสู่ระบบแล้ว Workspace จะเปิดอีกครั้งเมื่อทำครบ"); })}><LogIn size={15} />เข้าสู่ระบบผ่าน Hermes</Button>
       </div>}
     </div>}
-    <div className="ai-model-card"><div className="ai-provider-heading"><h4>เลือกโมเดล</h4><Button size="sm" variant="ghost" disabled={!!busy || loadingModels || !connection?.configured} onClick={() => void loadModels(provider, true)}>{loadingModels ? <Loader2 className="spin" size={14} /> : <RotateCw size={14} />}โหลดโมเดล / ตรวจการเชื่อมต่อ</Button></div>
-      {!connection?.configured && <p className="ai-help">บันทึก Key หรือเชื่อมบัญชีก่อน เพื่อโหลดรายชื่อโมเดล</p>}
+    <div className="ai-model-card"><div className="ai-provider-heading"><h4>เลือกโมเดลที่ใช้งานได้จริง</h4><Button size="sm" variant="ghost" disabled={!!busy || loadingModels || !connection?.configured} onClick={() => void loadModels(provider, true)}>{loadingModels ? <Loader2 className="spin" size={14} /> : <RotateCw size={14} />}ตรวจโมเดลที่ใช้ได้ใหม่</Button></div>
+      {!connection?.configured && <p className="ai-help">บันทึก Key หรือเชื่อมบัญชีก่อน เพื่อตรวจและโหลดรายชื่อโมเดลที่ใช้งานได้จริง</p>}
       {catalogError && <p className="ai-catalog-error" role="status">{catalogError}</p>}
-      {!manual && <><input className="ai-model-search" aria-label="ค้นหาโมเดล AI" value={query} onChange={event => setQuery(event.target.value)} placeholder="ค้นหาโมเดลจากชื่อหรือ ID" /><label className="field"><span>โมเดลของ {definition?.label}</span><select value={model} disabled={!!busy} onChange={event => setModel(event.target.value)}>
-        {!model && <option value="">{loadingModels ? "กำลังโหลดโมเดล…" : "เลือกโมเดล"}</option>}{model && !filtered.some(item => item.id === model) && <option value={model}>{model} (เลือกไว้)</option>}{filtered.map(item => <option key={item.id} value={item.id}>{item.label === item.id ? item.id : `${item.label} · ${item.id}`}{provider === "openrouter" && item.free && !connection?.freeOnly ? " · FREE" : ""}</option>)}
-      </select></label></>}
+      {!manual && <div className="field"><span>โมเดลที่พร้อมใช้งานของ {definition?.label}</span>
+        <ModelPicker
+          variant="field"
+          value={model}
+          onChange={setModel}
+          models={models}
+          disabled={!!busy || !connection?.configured}
+          loading={loadingModels}
+          excludedCount={excludedCount}
+          onRefresh={connection?.configured ? () => void loadModels(provider, true) : undefined}
+          showFreeBadge={provider === "openrouter" && !connection?.freeOnly}
+          placeholder={loadingModels ? "กำลังทดสอบโมเดลที่ใช้ได้จริง…" : "เลือกโมเดลที่ใช้งานได้"}
+          ariaLabel={`เลือกโมเดลที่ใช้งานได้ของ ${definition?.label || provider}`}
+        />
+      </div>}
       <label className="ai-manual-model"><input type="checkbox" checked={manual} onChange={event => setManual(event.target.checked)} />ระบุชื่อโมเดลเอง</label>
       {manual && <label className="field"><span>Model ID</span><input value={model} maxLength={200} disabled={!!busy} onChange={event => setModel(event.target.value)} placeholder="ใส่ Model ID ที่บัญชีนี้ใช้งานได้" /></label>}
       <div className="ai-actions">
         <Button disabled={!!busy || !connection?.configured || !model.trim()} onClick={() => void action("default", async () => { await api("/api/settings", { method: "PATCH", body: JSON.stringify({ defaultProvider: provider, defaultModel: model.trim() }) }); await refresh(); onSaved(); setMessage("เปลี่ยนผู้ให้บริการและโมเดลเริ่มต้นแล้ว"); })}>{busy === "default" && <Loader2 size={15} className="spin" />}ใช้เป็นค่าเริ่มต้น</Button>
-        <Button variant="secondary" disabled={!!busy || !connection?.configured || !model.trim()} onClick={() => void action("test", async () => { const result = await api<{ message: string }>("/api/ai/test", { method: "POST", body: JSON.stringify({ provider, model: model.trim() }) }); setMessage(result.message); })}>{busy === "test" && <Loader2 size={15} className="spin" />}ทดสอบโมเดลจริง</Button>
-        <small>{models.length ? (provider === "openrouter" && connection?.freeOnly ? `${models.length} โมเดลฟรี` : `${models.length} โมเดล`) : ""}</small>
+        <Button variant="secondary" disabled={!!busy || !connection?.configured || !model.trim()} onClick={() => void action("test", async () => { try { const result = await api<{ message: string }>("/api/ai/test", { method: "POST", body: JSON.stringify({ provider, model: model.trim() }) }); setMessage(result.message); } finally { void loadModels(provider, false); } })}>{busy === "test" && <Loader2 size={15} className="spin" />}ทดสอบโมเดลจริง</Button>
+        <small>{models.length ? `ใช้ได้จริง ${models.length} โมเดล${excludedCount > 0 ? ` · ซ่อน ${excludedCount} ตัวที่ใช้ไม่ได้` : ""}` : ""}</small>
       </div>
-      <p className="ai-help">โหลดโมเดลตรวจจากรายการโดยไม่ส่งข้อความ ส่วนปุ่มทดสอบโมเดลจริงจะส่งคำสั้น 1 ครั้งเมื่อกดเพื่อตรวจว่าโมเดลพร้อมตอบและไม่ติด 503/429</p>
+      <p className="ai-help">ระบบคัดกรองเฉพาะโมเดลที่ทดสอบแล้วว่าตอบกลับได้จริงบนบัญชีนี้ (ซ่อนโมเดลที่ปิดใช้งาน ไม่มีโควตา limit: 0 หรือไม่รองรับแชท) และเก็บผลแคชไว้เพื่อให้เปิด dropdown ได้ทันที</p>
     </div>
     {error && <div className="form-alert error" role="alert">{error}</div>}{message && <div className="form-alert success" role="status">{message}</div>}
   </section>;
