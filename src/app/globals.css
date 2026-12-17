@@ -134,7 +134,7 @@ svg {
   display: grid;
   width: 100%;
   height: 100dvh;
-  padding: 0 12px 0 0;
+  padding: 0 16px 0 0;
   margin: 0;
   grid-template-columns: 248px minmax(330px,1fr) 356px;
   gap: 24px;
@@ -147,7 +147,7 @@ svg {
   min-height: 0;
   background: linear-gradient(165deg,#292929 0%,#212121 42%,#202020 100%);
   border-right: 1px solid #4141418c;
-  padding: 30px 16px 0;
+  padding: 24px 16px 0;
   overflow-y: auto;
 }
 
@@ -529,7 +529,8 @@ svg {
   justify-content: space-between;
   gap: 12px;
   flex-shrink: 0;
-  height: 88px;
+  height: 72px;
+  padding: 0 6px;
   border-color: #3c3c3c8c;
 }
 
@@ -537,6 +538,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -580,12 +582,12 @@ svg {
   white-space: nowrap;
   font-size: 13px;
   color: #adadad;
-  max-width: 280px;
+  max-width: 100%;
 }
 
 .header-actions {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
   flex-shrink: 0;
 }
@@ -598,6 +600,7 @@ svg {
   border-radius: 20px;
   font-size: 12px;
   padding: 4px 11px;
+  white-space: nowrap;
   color: #94a3b8;
   background: rgba(15, 23, 42, 0.55);
 }
@@ -1113,15 +1116,17 @@ svg {
 .widget-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 16px 10px;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 11px 14px 10px 16px;
 }
 
 .widget-heading>span {
   display: flex;
   align-items: center;
   gap: 9px;
+  margin-right: auto;
+  min-width: 0;
   font-size: 15px;
   color: #e5e5e5;
   font-weight: 550;
@@ -1132,7 +1137,7 @@ svg {
 }
 
 .widget-heading>.icon-button {
-  margin-right: -3px;
+  flex-shrink: 0;
 }
 
 .calendar-widget {
@@ -1154,7 +1159,7 @@ svg {
 }
 
 .calendar-date h2 {
-  margin: 2px 0 8px;
+  margin: 1px 0 5px;
   font-size: 17px;
   color: #e5e5e5;
   font-weight: 500;
@@ -1163,7 +1168,7 @@ svg {
 .calendar-arrows {
   display: flex;
   gap: 0;
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .week-strip {
@@ -1179,7 +1184,7 @@ svg {
   align-items: center;
   gap: 2px;
   position: relative;
-  padding: 6px 0 4px;
+  padding: 5px 0 3px;
   border: 1px solid transparent;
   border-radius: 10px;
   color: #cdcdcd;
@@ -1227,7 +1232,7 @@ svg {
 }
 
 .agenda-title {
-  padding: 8px 16px 4px;
+  padding: 6px 16px 3px;
   display: flex;
   justify-content: space-between;
   font-size: 13px;
@@ -1255,12 +1260,12 @@ svg {
   text-align: left;
   width: 100%;
   border-bottom: 1px solid #3c3c3c33;
-  padding: 11px 0;
+  padding: 8px 0;
   gap: 11px;
 }
 
 .agenda-item time {
-  line-height: 1.9;
+  line-height: 1.65;
   font-size: 13px;
   color: #bdbdbd;
   min-width: 41px;
@@ -1273,7 +1278,7 @@ svg {
 }
 
 .agenda-item strong {
-  line-height: 1.8;
+  line-height: 1.55;
   display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -2483,13 +2488,13 @@ input::placeholder,textarea::placeholder {
     gap: 36px;
   }
   .sidebar {
-    padding-top: 38px;
-  }
-  .right-sidebar {
     padding-top: 32px;
   }
+  .right-sidebar {
+    padding-top: 24px;
+  }
   .chat-header {
-    height: 100px;
+    height: 79px;
   }
   .welcome h1 {
     font-size: 40px;
@@ -2710,7 +2715,8 @@ input::placeholder,textarea::placeholder {
     display: inline-flex;
   }
   .chat-header {
-    height: 78px;
+    height: 68px;
+    padding: 0 2px;
     gap: 5px;
   }
   .header-left {
@@ -3204,8 +3210,8 @@ input::placeholder,textarea::placeholder {
     --workspace-left-width: 248px;
     --workspace-panel-gap: 24px;
     --workspace-right-default: 356px;
-    --workspace-calendar-default: clamp(415px,48dvh,490px);
-    grid-template-columns: var(--workspace-left-width) minmax(330px,1fr) clamp(306px,var(--workspace-right-width,var(--workspace-right-default)),min(840px,calc(100vw - var(--workspace-left-width) - var(--workspace-panel-gap) * 2 - 342px)));
+    --workspace-calendar-default: clamp(404px,46dvh,475px);
+    grid-template-columns: var(--workspace-left-width) minmax(330px,1fr) clamp(306px,var(--workspace-right-width,var(--workspace-right-default)),min(840px,calc(100vw - var(--workspace-left-width) - var(--workspace-panel-gap) * 2 - 346px)));
   }
   .right-sidebar {
     position: relative;
@@ -3217,8 +3223,8 @@ input::placeholder,textarea::placeholder {
   .right-sidebar-scroll {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 22px 0 68px;
+    gap: 14px;
+    padding: 17px 0 64px;
     min-height: 0;
     height: 100%;
     overflow-y: auto;
@@ -3230,8 +3236,8 @@ input::placeholder,textarea::placeholder {
     min-height: 320px;
   }
   .right-sidebar .tasks-widget {
-    flex: 0 0 var(--workspace-tasks-height,max(320px,calc(100dvh - var(--workspace-calendar-default) - 108px)));
-    min-height: 280px;
+    flex: 0 0 var(--workspace-tasks-height,max(280px,calc(100dvh - var(--workspace-calendar-default) - 144px)));
+    min-height: 260px;
   }
   .right-sidebar .calendar-widget-body {
     display: flex;
@@ -3284,9 +3290,9 @@ input::placeholder,textarea::placeholder {
   .resize-width {
     position: absolute;
     z-index: 3;
-    top: 26px;
-    bottom: 16px;
-    left: -17px;
+    top: 17px;
+    bottom: 64px;
+    left: -19px;
     width: 14px;
     cursor: col-resize;
   }
@@ -3331,11 +3337,11 @@ input::placeholder,textarea::placeholder {
     --workspace-right-default: 390px;
   }
   .right-sidebar-scroll {
-    padding-top: 32px;
+    padding-top: 24px;
   }
   .resize-width {
     left: -25px;
-    top: 32px;
+    top: 24px;
   }
 }
 
