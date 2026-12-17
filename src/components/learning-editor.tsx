@@ -23,7 +23,7 @@ export function LearningEditor({ selection, state, onClose, onSaved }: { selecti
     const datetime = type === "datetime-local";
     return <label className="field" key={key}><span>{label}</span><input type={type} required={required} placeholder={placeholder} maxLength={type === "url" ? 4000 : type === "text" ? 2000 : undefined} value={datetime ? localDateTime(str(key)) : type === "number" && draft[key] === null ? "" : str(key)} onChange={e => set(key, datetime ? isoDateTime(e.target.value) : type === "number" ? e.target.value === "" ? null : Number(e.target.value) : e.target.value)} step={type === "number" ? "any" : undefined} /></label>;
   }
-  const area = (key: string, label: string, placeholder = "", rows = 4) => <label className="field" key={key}><span>{label}</span><textarea rows={rows} maxLength={60000} value={str(key)} placeholder={placeholder} onChange={e => set(key, e.target.value)} /></label>;
+  const area = (key: string, label: string, placeholder = "", rows = 4, maxLength = 60000) => <label className="field" key={key}><span>{label}</span><textarea rows={rows} maxLength={maxLength} value={str(key)} placeholder={placeholder} onChange={e => set(key, e.target.value)} /></label>;
   const choose = (key: string, label: string, options: { id: string; title: string }[], empty?: string) => <label className="field"><span>{label}</span><select value={str(key)} onChange={e => set(key, e.target.value || null)}>{empty && <option value="">{empty}</option>}{options.map(o => <option key={o.id} value={o.id}>{o.title}</option>)}</select></label>;
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
@@ -45,6 +45,7 @@ export function LearningEditor({ selection, state, onClose, onSaved }: { selecti
         {choose("termId", "เทอม", state.records.terms.map(t => ({ id: t.id, title: `${t.year} · ${t.title}${t.archived ? " · เก็บย้อนหลัง" : ""}` })))}
         <div className="form-grid">{field("code", "รหัสวิชา", "text", "เช่น CS101")}{field("credits", "หน่วยกิต", "number")}</div>
         {area("description", "รายละเอียดวิชา", "เรียนเกี่ยวกับอะไร สิ่งที่อยากเข้าใจ หรือเป้าหมายของวิชานี้", 3)}
+        {area("extraDetails", "รายละเอียดเพิ่มเติมของรายวิชา", "กติกาเช็กชื่อ รหัสเข้าคลาส กลุ่มโปรเจกต์ หรือบันทึกเพิ่มเติมที่อยากเก็บคู่กับวิชานี้", 4, 50000)}
         <div className="form-grid">{field("teacher", "ชื่ออาจารย์")}{field("email", "อีเมลติดต่อ", "email")}</div>
         {field("contact", "ช่องทางติดต่ออื่น / ลิงก์ชั้นเรียน")}{field("officeHours", "ช่วงเวลาที่ติดต่ออาจารย์ได้")}
         {area("schedule", "ตารางเรียน", "เช่น จันทร์ 09:00–12:00 และพุธ 13:00–15:00", 2)}{field("room", "ห้องเรียน / อาคาร / ลิงก์เรียน")}

@@ -7,6 +7,7 @@ import { delegate } from "@/server/hermes";
 import { reminderFeed, updateReminder } from "@/server/reminders";
 import { briefingFeed, generateBriefing, readBriefing, updateBriefingSettings } from "@/server/briefings";
 import { readLearning, record, saveLearningRecord } from "@/server/learning-store";
+import { manageCourseExtraDetails } from "@/server/learning-course-details";
 import { sourceSearch } from "@/server/learning-files";
 import { kinds } from "@/lib/learning";
 import { disciplineOf, studyOccurrences, studySummary } from "@/lib/study-discipline";
@@ -61,6 +62,7 @@ export async function POST(req: Request) {
       case "learning_read": { const item = record(readLearning(), z.enum(kinds as [typeof kinds[number], ...typeof kinds[number][]]).parse(args.kind), z.uuid().parse(args.id)); if ("deletedAt" in item && item.deletedAt) throw new AppError("เอกสารถูกลบแล้ว", 404); result = item; break; }
       case "learning_search": result = sourceSearch(z.uuid().parse(args.courseId), z.string().max(1000).parse(args.query || "")); break;
       case "learning_save": { if (args.id && args.revision === undefined) throw new AppError("Read the record and supply its current revision before updating", 409); result = saveAndScheduleLearning(z.enum(kinds as [typeof kinds[number], ...typeof kinds[number][]]).parse(args.kind), z.record(z.string(), z.unknown()).parse(args.data), args.id ? z.uuid().parse(args.id) : undefined, args.revision === undefined ? undefined : z.number().int().positive().parse(args.revision)); break; }
+      case "learning_course_details": result = manageCourseExtraDetails(args); break;
       case "learning_link": {
         const kind = z.enum(["assignments", "plans", "assessments"]).parse(args.kind), id = z.uuid().parse(args.id), destination = z.enum(["tasks", "calendar"]).parse(args.destination);
         if (destination === "tasks" && kind === "assessments" || destination === "calendar" && kind === "assignments") throw new AppError("Tasks รองรับการบ้าน/แผนอ่าน ส่วน Calendar รองรับวันสอบ/แผนอ่าน");

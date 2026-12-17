@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { AppMenu, WorkspaceBack } from "./app-menu";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Archive, ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Check, Download, Edit3, FileText, FolderOpen, GraduationCap, HardDrive, ListTodo, Loader2, Mail, Plus, RefreshCw, Search, Sparkles, Target, Timer, Upload, X } from "lucide-react";
+import { Archive, ArrowLeft, ArrowUpRight, BookOpen, CalendarDays, Check, Download, Edit3, FileText, FolderOpen, GraduationCap, HardDrive, ListTodo, Loader2, Mail, Plus, RefreshCw, RotateCcw, Save, Search, Sparkles, StickyNote, Target, Timer, Upload, X } from "lucide-react";
 import { api } from "@/lib/client";
 import { assignmentLabels, assignmentStatuses, assignmentPending, assignmentStatusLabel, focusElapsed, gradeSummary, kinds, type LearningState, type LearningRecord, type LearningKind, type Course } from "@/lib/learning";
 import { Button } from "./ui/button";
@@ -20,7 +20,14 @@ export function LearningWorkspace() {
   const [state, setState] = useState<Snapshot | null>(null), [error, setError] = useState(""), [courseId, setCourseId] = useState(""), [termId, setTermId] = useState(""), [search, setSearch] = useState(""), [archived, setArchived] = useState(false), [tab, setTab] = useState("overview"), [assignmentId, setAssignmentId] = useState(""), [assignmentFilter, setAssignmentFilter] = useState(""), [editor, setEditor] = useState<EditorSelection | null>(null), [viewer, setViewer] = useState<{ id: string; versionId?: string; page?: number } | null>(null), [busy, setBusy] = useState(""), [message, setMessage] = useState(""), [uploadProgress, setUploadProgress] = useState(""), [restore, setRestore] = useState<Restore | null>(null), [restoreStrategy, setRestoreStrategy] = useState<"keep" | "backup">("keep"), [conflictsOpen, setConflictsOpen] = useState(false);
   const uploadInput = useRef<HTMLInputElement>(null), restoreInput = useRef<HTMLInputElement>(null), uploadSelection = useRef<UploadSelection | null>(null), initialized = useRef(false);
   const refresh = useCallback(async () => { const s = await api<Snapshot>("/api/learning"); setState(s); setError(""); }, []);
-  useEffect(() => { void refresh().catch(e => setError(e.message)); const timer = setInterval(() => void refresh().catch(() => {}), 15000); return () => clearInterval(timer); }, [refresh]);
+  useEffect(() => {
+    void refresh().catch(e => setError(e.message));
+    const timer = setInterval(() => void refresh().catch(() => {}), 15000);
+    const onFocus = () => { if (document.visibilityState === "visible") void refresh().catch(() => {}); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => { clearInterval(timer); window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); };
+  }, [refresh]);
   useEffect(() => { if (!state || initialized.current) return; initialized.current = true; const q = new URLSearchParams(window.location.search), id = q.get("course"); if (id && state.records.courses.some(c => c.id === id)) { setCourseId(id); const requestedTab = q.get("tab"); if (requestedTab && ["overview", "documents", "assignments", "grades", "study"].includes(requestedTab)) setTab(requestedTab); const assignment = state.records.assignments.find(a => a.id === q.get("assignment") && a.courseId === id && !a.archived); if (assignment) { setTab("assignments"); setAssignmentId(assignment.id); } const doc = state.records.documents.find(d => d.id === q.get("document") && d.courseId === id); if (doc) { setTab("documents"); setViewer({ id: doc.id, versionId: q.get("version") || undefined, page: Number(q.get("page")) || 1 }); } } }, [state]);
   useEffect(() => { if (!message) return; const timeout = setTimeout(() => setMessage(""), 9000); return () => clearTimeout(timeout); }, [message]);
   const course = state?.records.courses.find(c => c.id === courseId);
@@ -47,7 +54,7 @@ export function LearningWorkspace() {
   async function downloadBackup(selectedCourse?: string) {
     await run("backup", async () => { const r = await fetch(`/api/learning/backup${selectedCourse ? `?course=${selectedCourse}` : ""}`); if (!r.ok) throw new Error((await r.json()).error || "สำรองไม่สำเร็จ"); const url = URL.createObjectURL(await r.blob()), link = document.createElement("a"); link.href = url; link.download = `axercise-learning-${new Date().toISOString().slice(0, 10)}.zip`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); setMessage("สร้าง ZIP และส่งให้เบราว์เซอร์ดาวน์โหลดแล้ว"); });
   }
-  const terms = state?.records.terms || [], courses = (state?.records.courses || []).filter(c => (archived || (!c.archived && !terms.find(t => t.id === c.termId)?.archived)) && (!termId || c.termId === termId) && `${c.code} ${c.title} ${c.teacher}`.toLowerCase().includes(search.toLowerCase()));
+  const terms = state?.records.terms || [], courses = (state?.records.courses || []).filter(c => (archived || (!c.archived && !terms.find(t => t.id === c.termId)?.archived)) && (!termId || c.termId === termId) && `${c.code} ${c.title} ${c.teacher} ${c.extraDetails || ""}`.toLowerCase().includes(search.toLowerCase()));
   const pending = (state?.records.assignments || []).filter(a => assignmentPending(a) && courses.some(c => c.id === a.courseId));
   const upcoming = (state?.records.assessments || []).filter(a => !a.archived && !!a.date && Date.parse(a.date) >= Date.now() && courses.some(c => c.id === a.courseId)).sort((a, b) => a.date.localeCompare(b.date));
   const activeAssignments = state?.records.assignments.filter(a => a.courseId === courseId && !a.archived) || [], selectedAssignment = activeAssignments.find(a => a.id === assignmentId);
@@ -89,7 +96,127 @@ export function LearningWorkspace() {
 }
 function CourseOverview({ actions, onExam, onAssignments }: { actions: LearningActions; onExam: () => void; onAssignments: () => void }) {
   const { state, course } = actions, docs = state.records.documents.filter(d => d.courseId === course.id && d.pinned && !d.archived), exams = state.records.assessments.filter(a => a.courseId === course.id && !a.archived && a.date).sort((a, b) => a.date.localeCompare(b.date)), work = state.records.assignments.filter(a => a.courseId === course.id && assignmentPending(a));
-  return <><div className="learning-overview-grid"><section className="learning-panel"><div className="learning-section-heading"><h2>เกี่ยวกับวิชานี้</h2><BookOpen size={20} /></div><p className="learning-prose">{course.description || "เพิ่มเป้าหมายหรือรายละเอียดวิชาจากปุ่มแก้ข้อมูลวิชา"}</p><dl className="learning-details"><div><dt>ผู้สอน</dt><dd>{course.teacher || "ยังไม่ระบุ"}</dd></div><div><dt>อีเมล</dt><dd>{course.email ? <a href={`mailto:${course.email}`}><Mail size={14} />{course.email}</a> : "ยังไม่ระบุ"}</dd></div><div><dt>ติดต่อเพิ่มเติม</dt><dd>{course.contact || "—"}</dd></div><div><dt>เวลาติดต่อ</dt><dd>{course.officeHours || "—"}</dd></div><div><dt>ตารางเรียน</dt><dd>{course.schedule || "ยังไม่ระบุ"}</dd></div><div><dt>ห้อง / ลิงก์เรียน</dt><dd>{course.room || "ยังไม่ระบุ"}</dd></div><div><dt>หน่วยกิต</dt><dd>{course.credits}</dd></div></dl></section><section className="learning-panel"><div className="learning-section-heading"><h2>วันสอบและการประเมิน</h2><button className="icon-button" aria-label="เพิ่มวันสอบ" onClick={onExam}><Plus size={18} /></button></div>{exams.length ? exams.map(e => <button className="learning-exam-row" key={e.id} onClick={() => actions.edit("assessments", { ...e })}><CalendarDays size={19} /><span><strong>{e.title}</strong><small>{dateLabel(e.date)}</small><small>{e.location || "ยังไม่ระบุสถานที่"}</small><p>{e.scope}</p></span></button>) : <div className="learning-empty small"><CalendarDays size={28} /><p>เพิ่มวันสอบ ขอบเขตบท และสถานที่<br />เพื่อเตรียมแผนอ่านล่วงหน้า</p><Button variant="secondary" size="sm" onClick={onExam}><Plus size={15} />เพิ่มการสอบ</Button></div>}<button className="learning-overview-work" onClick={onAssignments}><ListTodo size={18} /><span><strong>{work.length} งานที่ยังรอส่ง</strong><small>เปิดการบ้านและไฟล์งานทั้งหมด</small></span><ArrowUpRight size={16} /></button></section></div><div className="learning-section-heading"><h3>เอกสารและลิงก์ที่ปักหมุด</h3><span>{docs.length} รายการ</span></div>{docs.length ? <DocumentCards documents={docs} actions={actions} compact /> : <p className="learning-empty-caption">ปักหมุด syllabus หรือสไลด์สำคัญจากรายละเอียดเอกสาร เพื่อเปิดจากตรงนี้</p>}</>;
+  return <><div className="learning-overview-grid"><section className="learning-panel"><div className="learning-section-heading"><h2>เกี่ยวกับวิชานี้</h2><BookOpen size={20} /></div><p className="learning-prose">{course.description || "เพิ่มเป้าหมายหรือรายละเอียดวิชาจากปุ่มแก้ข้อมูลวิชา"}</p><dl className="learning-details"><div><dt>ผู้สอน</dt><dd>{course.teacher || "ยังไม่ระบุ"}</dd></div><div><dt>อีเมล</dt><dd>{course.email ? <a href={`mailto:${course.email}`}><Mail size={14} />{course.email}</a> : "ยังไม่ระบุ"}</dd></div><div><dt>ติดต่อเพิ่มเติม</dt><dd>{course.contact || "—"}</dd></div><div><dt>เวลาติดต่อ</dt><dd>{course.officeHours || "—"}</dd></div><div><dt>ตารางเรียน</dt><dd>{course.schedule || "ยังไม่ระบุ"}</dd></div><div><dt>ห้อง / ลิงก์เรียน</dt><dd>{course.room || "ยังไม่ระบุ"}</dd></div><div><dt>หน่วยกิต</dt><dd>{course.credits}</dd></div></dl></section><section className="learning-panel"><div className="learning-section-heading"><h2>วันสอบและการประเมิน</h2><button className="icon-button" aria-label="เพิ่มวันสอบ" onClick={onExam}><Plus size={18} /></button></div>{exams.length ? exams.map(e => <button className="learning-exam-row" key={e.id} onClick={() => actions.edit("assessments", { ...e })}><CalendarDays size={19} /><span><strong>{e.title}</strong><small>{dateLabel(e.date)}</small><small>{e.location || "ยังไม่ระบุสถานที่"}</small><p>{e.scope}</p></span></button>) : <div className="learning-empty small"><CalendarDays size={28} /><p>เพิ่มวันสอบ ขอบเขตบท และสถานที่<br />เพื่อเตรียมแผนอ่านล่วงหน้า</p><Button variant="secondary" size="sm" onClick={onExam}><Plus size={15} />เพิ่มการสอบ</Button></div>}<button className="learning-overview-work" onClick={onAssignments}><ListTodo size={18} /><span><strong>{work.length} งานที่ยังรอส่ง</strong><small>เปิดการบ้านและไฟล์งานทั้งหมด</small></span><ArrowUpRight size={16} /></button></section></div><CourseDetailsBox actions={actions} /><div className="learning-section-heading"><h3>เอกสารและลิงก์ที่ปักหมุด</h3><span>{docs.length} รายการ</span></div>{docs.length ? <DocumentCards documents={docs} actions={actions} compact /> : <p className="learning-empty-caption">ปักหมุด syllabus หรือสไลด์สำคัญจากรายละเอียดเอกสาร เพื่อเปิดจากตรงนี้</p>}</>;
+}
+function CourseDetailsBox({ actions }: { actions: LearningActions }) {
+  const { course } = actions;
+  const serverText = course.extraDetails || "";
+  const [draft, setDraft] = useState(serverText);
+  const [baseText, setBaseText] = useState(serverText);
+  const [saving, setSaving] = useState(false);
+  const [savedFlag, setSavedFlag] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const lastCourseId = useRef(course.id);
+
+  const dirty = draft !== baseText;
+  const externalConflict = dirty && serverText !== baseText;
+
+  useEffect(() => {
+    if (lastCourseId.current !== course.id) {
+      lastCourseId.current = course.id;
+      setDraft(serverText);
+      setBaseText(serverText);
+      setSaveError("");
+      setSavedFlag(false);
+      return;
+    }
+    if (!dirty && serverText !== baseText) {
+      setDraft(serverText);
+      setBaseText(serverText);
+    }
+  }, [course.id, serverText, dirty, baseText]);
+
+  useEffect(() => {
+    if (!savedFlag) return;
+    const timer = setTimeout(() => setSavedFlag(false), 3500);
+    return () => clearTimeout(timer);
+  }, [savedFlag]);
+
+  async function handleSave() {
+    if (saving || (!dirty && !externalConflict)) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const saved = await actions.save("courses", { ...course, extraDetails: draft }, course) as Course;
+      const next = saved?.extraDetails ?? draft;
+      setDraft(next);
+      setBaseText(next);
+      setSavedFlag(true);
+      actions.notify("บันทึกรายละเอียดเพิ่มเติมของรายวิชาแล้ว");
+    } catch (e) {
+      setSaveError((e as Error).message || "บันทึกรายละเอียดไม่สำเร็จ");
+      void actions.refresh().catch(() => {});
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleRevert() {
+    setDraft(serverText);
+    setBaseText(serverText);
+    setSaveError("");
+  }
+
+  return (
+    <section className="learning-panel learning-course-notes-panel" aria-label="รายละเอียดเพิ่มเติมของรายวิชา">
+      <div className="learning-course-notes-head">
+        <div className="learning-course-notes-title">
+          <span className="learning-course-notes-icon" aria-hidden="true"><StickyNote size={17} /></span>
+          <div>
+            <h2>รายละเอียดเพิ่มเติมของรายวิชา</h2>
+            <p>จดบันทึกกติกาวิชา รหัสเข้าคลาส กลุ่มโปรเจกต์ หรือสิ่งที่อาจารย์เน้น กลับมาแก้ไขได้ตลอดเวลา หรือพิมพ์สั่งในแชทให้ AI เพิ่มเข้ามาได้ทุกโมเดล</p>
+          </div>
+        </div>
+        <div className="learning-course-notes-actions">
+          {saving ? (
+            <span className="learning-course-notes-status saving"><Loader2 size={12} className="spin" aria-hidden="true" />กำลังบันทึก…</span>
+          ) : dirty ? (
+            <span className="learning-course-notes-status dirty">ยังไม่บันทึก</span>
+          ) : savedFlag || !!serverText.trim() ? (
+            <span className="learning-course-notes-status saved"><Check size={12} aria-hidden="true" />บันทึกแล้ว</span>
+          ) : null}
+          {dirty && (
+            <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={handleRevert}>
+              <RotateCcw size={14} aria-hidden="true" />ยกเลิก
+            </Button>
+          )}
+          <Button type="button" size="sm" disabled={saving || !dirty} onClick={() => void handleSave()}>
+            {saving ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Save size={14} aria-hidden="true" />}บันทึก
+          </Button>
+        </div>
+      </div>
+      {externalConflict && (
+        <div className="learning-course-notes-conflict" role="status">
+          <span>มีการอัปเดตรายละเอียดวิชานี้จากภายนอก (เช่น จากแชท AI) ขณะที่คุณกำลังพิมพ์อยู่</span>
+          <div className="learning-inline-actions">
+            <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={handleRevert}>โหลดข้อมูลล่าสุด</Button>
+            <Button type="button" size="sm" disabled={saving} onClick={() => void handleSave()}>บันทึกทับด้วยข้อความนี้</Button>
+          </div>
+        </div>
+      )}
+      {saveError && <div className="form-alert error" role="alert">{saveError}</div>}
+      <textarea
+        className="learning-course-notes-textarea"
+        aria-label={`รายละเอียดเพิ่มเติมของวิชา ${course.title}`}
+        rows={6}
+        maxLength={50000}
+        disabled={saving}
+        value={draft}
+        placeholder="พิมพ์รายละเอียดเพิ่มเติมของวิชานี้ เช่น กติกาการเช็กชื่อ รหัสเข้าคลาส MS Teams / Classroom ชื่อสมาชิกกลุ่มโปรเจกต์ เงื่อนไขส่งงาน หรือโน้ตสำคัญที่อยากกลับมาดูและแก้ไขภายหลัง…"
+        onChange={e => { setDraft(e.target.value); setSavedFlag(false); }}
+        onKeyDown={e => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+            e.preventDefault();
+            if (dirty && !saving) void handleSave();
+          }
+        }}
+      />
+      <div className="learning-course-notes-footer">
+        <span>กด Ctrl+S เพื่อบันทึก · หรือพิมพ์สั่งในแชท เช่น “เพิ่มรายละเอียดเพิ่มเติมวิชา {course.code || course.title} ว่า …”</span>
+        <span>{draft.length.toLocaleString("th-TH")} / 50,000 ตัวอักษร{course.updatedAt ? ` · อัปเดต ${dateLabel(course.updatedAt)}` : ""}</span>
+      </div>
+    </section>
+  );
 }
 function GradesPane({ actions }: { actions: LearningActions }) {
   const { state, course } = actions, summary = gradeSummary(course, state.records.assessments), rows = state.records.assessments.filter(a => a.courseId === course.id && !a.archived);
